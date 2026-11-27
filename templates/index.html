@@ -1,0 +1,207 @@
+{% extends "base.html" %}
+{% block titulo %}Barrio {{ nombre_barrio }} - Junta de Acción Comunal{% endblock %}
+{% block contenido %}
+
+{# ---------- Portada ---------- #}
+<section class="hero">
+  <div class="hero-texto">
+    <p class="antetitulo">Junta de Acción Comunal</p>
+    <h1>Barrio {{ nombre_barrio }}</h1>
+    <p class="lema">Vecinos organizados que cuidan su barrio. Aquí encuentras las próximas reuniones,
+      la historia de nuestra comunidad y la consulta de tu inscripción en los libros.</p>
+    <div class="acciones">
+      <a class="boton" href="#reuniones">Ver próximas reuniones</a>
+      <a class="boton secundario" href="#consulta">Consultar mi inscripción</a>
+    </div>
+  </div>
+
+  {# Ilustración propia: montañas, casas del barrio, salón comunal y almendros en flor #}
+  <svg class="hero-ilustracion" viewBox="0 0 1200 320" preserveAspectRatio="xMidYMax slice"
+       role="img" aria-label="Ilustración del barrio con montañas, casas, el salón comunal y almendros en flor">
+    <defs>
+      <linearGradient id="cielo" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#f8dcc3"/>
+        <stop offset="1" stop-color="#fdf7ee"/>
+      </linearGradient>
+      <symbol id="casa" viewBox="0 0 100 100" overflow="visible">
+        <rect x="8" y="40" width="84" height="60" fill="currentColor"/>
+        <polygon points="0,44 50,8 100,44" fill="#8f3f25"/>
+        <rect x="41" y="68" width="18" height="32" fill="#5b3a26"/>
+        <rect x="16" y="54" width="17" height="14" fill="#fff6e6" stroke="#5b3a26" stroke-width="2"/>
+        <rect x="67" y="54" width="17" height="14" fill="#fff6e6" stroke="#5b3a26" stroke-width="2"/>
+      </symbol>
+      <symbol id="almendro" viewBox="0 0 80 120" overflow="visible">
+        <rect x="36" y="60" width="8" height="60" rx="2" fill="#6e4126"/>
+        <circle cx="40" cy="38" r="28" fill="#2f5d50"/>
+        <circle cx="19" cy="56" r="17" fill="#3e7766"/>
+        <circle cx="61" cy="56" r="17" fill="#3e7766"/>
+        <g fill="#f4c7c0">
+          <circle cx="30" cy="24" r="3.5"/><circle cx="52" cy="22" r="3.5"/><circle cx="42" cy="40" r="3.5"/>
+          <circle cx="16" cy="52" r="3"/><circle cx="64" cy="50" r="3"/><circle cx="26" cy="64" r="3"/>
+          <circle cx="56" cy="66" r="3"/><circle cx="60" cy="34" r="3"/>
+        </g>
+      </symbol>
+    </defs>
+    <rect width="1200" height="320" fill="url(#cielo)"/>
+    <circle cx="990" cy="78" r="40" fill="#f3bf6a"/>
+    <path d="M0 215 L130 125 L250 185 L395 92 L555 196 L700 112 L860 198 L1005 122 L1200 205 V320 H0 Z" fill="#aec6b6"/>
+    <path d="M0 250 Q190 175 380 236 T760 226 T1200 240 V320 H0 Z" fill="#7fa28e"/>
+    <rect y="286" width="1200" height="34" fill="#cdb995"/>
+    <path d="M0 303 H1200" stroke="#fdf7ee" stroke-width="3" stroke-dasharray="26 18"/>
+
+    <use href="#almendro" x="10" y="176" width="80" height="120"/>
+    <use href="#casa" x="85" y="196" width="94" height="94" style="color:#e2b455"/>
+    <use href="#casa" x="190" y="186" width="104" height="104" style="color:#6d93b0"/>
+    <use href="#almendro" x="300" y="170" width="80" height="120"/>
+    <use href="#casa" x="380" y="196" width="94" height="94" style="color:#e7d8bf"/>
+
+    <g transform="translate(500,168)">
+      <rect x="0" y="42" width="200" height="80" fill="#f4efe4"/>
+      <polygon points="-12,48 100,4 212,48" fill="#2f5d50"/>
+      <rect x="22" y="54" width="156" height="18" rx="2" fill="#b8643c"/>
+      <text x="100" y="67" text-anchor="middle" font-size="11.5" font-weight="700" fill="#fff"
+            font-family="Segoe UI, sans-serif" letter-spacing="2">SALÓN COMUNAL</text>
+      <rect x="82" y="82" width="36" height="40" fill="#5b3a26"/>
+      <rect x="26" y="82" width="34" height="22" fill="#fff6e6" stroke="#5b3a26" stroke-width="2"/>
+      <rect x="140" y="82" width="34" height="22" fill="#fff6e6" stroke="#5b3a26" stroke-width="2"/>
+      <line x1="232" y1="-14" x2="232" y2="122" stroke="#5b3a26" stroke-width="3"/>
+      <rect x="233" y="-12" width="40" height="12" fill="#f3c623"/>
+      <rect x="233" y="0" width="40" height="6" fill="#2a4fa0"/>
+      <rect x="233" y="6" width="40" height="6" fill="#c8272d"/>
+    </g>
+
+    <use href="#casa" x="770" y="190" width="100" height="100" style="color:#d9785a"/>
+    <use href="#almendro" x="872" y="172" width="80" height="120"/>
+    <use href="#casa" x="950" y="196" width="94" height="94" style="color:#9cbf8f"/>
+    <use href="#casa" x="1052" y="186" width="104" height="104" style="color:#e2b455"/>
+    <use href="#almendro" x="1150" y="176" width="80" height="120"/>
+  </svg>
+</section>
+
+<div class="portada-rejilla">
+  {# ---------- Reuniones (parte principal) ---------- #}
+  <section id="reuniones" class="card">
+    <h2>Próximas reuniones</h2>
+    {% for r in proximas %}
+      <article class="reunion">
+        <div class="calendario" aria-hidden="true">
+          <span class="mes">{{ r.fecha|mes_corto }}</span>
+          <span class="dia">{{ r.fecha.day }}</span>
+        </div>
+        <div>
+          <h3>{{ r.tema }}</h3>
+          <p class="reunion-meta">
+            {{ r.fecha|fecha_larga|capitalize }} · {{ r.hora|hora }} · {{ r.lugar }}
+            {% if r.tipo == 'extraordinaria' %}<span class="etiqueta deshabilitado">Extraordinaria</span>{% endif %}
+          </p>
+          {% if r.descripcion %}<p class="reunion-desc">{{ r.descripcion }}</p>{% endif %}
+        </div>
+      </article>
+    {% else %}
+      <p>No hay reuniones programadas por ahora. Vuelve pronto o pregunta en el salón comunal.</p>
+    {% endfor %}
+
+    {% if recientes %}
+      <h3 class="subtitulo">Reuniones anteriores</h3>
+      <ul class="lista-simple">
+        {% for r in recientes %}
+          <li><strong>{{ r.fecha|fecha }}</strong> · {{ r.tema }}</li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+  </section>
+
+  {# ---------- Consulta de inscripción y certificados ---------- #}
+  <section id="consulta" class="card">
+    <h2>Consulta tu inscripción</h2>
+    <p class="ayuda">Escribe tu número de documento para ver si estás habilitado y qué certificados puedes solicitar.</p>
+    <form method="post" action="{{ url_for('consulta_certificados') }}#consulta">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label for="documento">Número de documento</label>
+      <input id="documento" name="documento" inputmode="numeric" maxlength="12" autocomplete="off"
+             value="{{ consulta.documento if consulta else '' }}" required>
+      <button type="submit">Consultar</button>
+    </form>
+
+    {% if consulta %}
+      <div class="resultado" role="status">
+        {% if consulta.error %}
+          <div class="msg error">{{ consulta.error }}</div>
+        {% else %}
+          <p class="resultado-nombre">{{ consulta.nombre }}</p>
+
+          <div class="certificado">
+            <div>
+              <strong>Certificado de afiliación</strong>
+              {% if consulta.afiliado == 'habilitado' %}
+                <span class="etiqueta habilitado">Afiliado habilitado</span>
+              {% elif consulta.afiliado == 'deshabilitado' %}
+                <span class="etiqueta deshabilitado">Afiliación deshabilitada</span>
+                <p class="ayuda">Acércate a la junta para revisar tu caso.</p>
+              {% else %}
+                <span class="etiqueta neutra">No figura en el libro de afiliados</span>
+              {% endif %}
+            </div>
+            {% if consulta.afiliado == 'habilitado' %}
+              <button type="button" class="chico" disabled title="La generación de certificados estará disponible próximamente">
+                Descargar · próximamente</button>
+            {% endif %}
+          </div>
+
+          <div class="certificado">
+            <div>
+              <strong>Certificado de propietario</strong>
+              {% if consulta.predios_habilitados %}
+                <span class="etiqueta habilitado">{{ consulta.predios_habilitados }} predio(s) habilitado(s)</span>
+              {% elif consulta.predios_total %}
+                <span class="etiqueta deshabilitado">Sin predios habilitados</span>
+                <p class="ayuda">Acércate a la junta para revisar tu caso.</p>
+              {% else %}
+                <span class="etiqueta neutra">No figura en el libro de propietarios</span>
+              {% endif %}
+            </div>
+            {% if consulta.predios_habilitados %}
+              <button type="button" class="chico" disabled title="La generación de certificados estará disponible próximamente">
+                Descargar · próximamente</button>
+            {% endif %}
+          </div>
+        {% endif %}
+      </div>
+    {% endif %}
+  </section>
+</div>
+
+{# ---------- Historia del barrio ----------
+   Texto de ejemplo: reemplázalo con la historia real del barrio. #}
+<section id="historia" class="card">
+  <h2>Nuestra historia</h2>
+  <div class="historia">
+    <p>El barrio {{ nombre_barrio }} nació a finales de los años setenta, cuando un grupo de familias compró
+      lotes en una antigua finca de almendros en las afueras de la ciudad. Sin agua ni vías pavimentadas,
+      los primeros vecinos se organizaron en convites para abrir calles y llevar el acueducto.</p>
+    <ol class="linea-tiempo">
+      <li><span>1978</span>Llegan las primeras familias y se trazan las manzanas A a F.</li>
+      <li><span>1983</span>Se constituye la Junta de Acción Comunal con 46 afiliados.</li>
+      <li><span>1991</span>Con trabajo comunitario se construye el salón comunal.</li>
+      <li><span>2004</span>Se pavimenta la vía principal y se siembra el parque de los almendros.</li>
+      <li><span>Hoy</span>La junta trabaja con sus comisiones por la salud, el deporte y la convivencia.</li>
+    </ol>
+  </div>
+</section>
+
+<div class="portada-rejilla">
+  <section class="card">
+    <h2>Comisiones de trabajo</h2>
+    <p class="ayuda">Puedes unirte a una comisión al afiliarte.</p>
+    <ul class="chips">
+      {% for c in comisiones %}<li>{{ c }}</li>{% endfor %}
+    </ul>
+  </section>
+  {# Datos de ejemplo: cámbialos por los reales #}
+  <section class="card">
+    <h2>Visítanos</h2>
+    <p><strong>Salón comunal</strong><br>Calle 12 # 4-21, frente al parque de los almendros.</p>
+    <p><strong>Atención a la comunidad</strong><br>Sábados de 9:00 a. m. a 12:00 m.</p>
+  </section>
+</div>
+{% endblock %}

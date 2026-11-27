@@ -50,6 +50,33 @@ def formato_fecha(valor):
     return valor.strftime("%d/%m/%Y") if valor else "-"
 
 
+MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",
+         "septiembre", "octubre", "noviembre", "diciembre"]
+DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
+
+
+@app.template_filter("fecha_larga")
+def fecha_larga(valor):
+    """date -> 'sábado 6 de diciembre de 2026'"""
+    return f"{DIAS[valor.weekday()]} {valor.day} de {MESES[valor.month - 1]} de {valor.year}"
+
+
+@app.template_filter("mes_corto")
+def mes_corto(valor):
+    return MESES[valor.month - 1][:3]
+
+
+@app.template_filter("hora")
+def formato_hora(valor):
+    """MySQL TIME llega como timedelta: lo muestra como '7:00 p. m.'"""
+    if valor is None:
+        return "-"
+    minutos = int(valor.total_seconds()) // 60
+    h, m = divmod(minutos, 60)
+    sufijo = "a. m." if h < 12 else "p. m."
+    return f"{(h % 12) or 12}:{m:02d} {sufijo}"
+
+
 @app.context_processor
 def datos_globales():
     return {"nombre_barrio": config.NOMBRE_BARRIO}
@@ -82,10 +109,59 @@ def roles_required(*roles):
 puede_editar = roles_required("administrador", "secretario")
 
 
-# ---------- Rutas ----------
+# ---------- HU-07: página principal pública del barrio ----------
+def reuniones_portada():
+    proximas = db.query_all(
+        "SELECT * FROM reuniones WHERE fecha >= CURDATE() ORDER BY fecha, hora LIMIT 6")
+    recientes = db.query_all(
+        "SELECT * FROM reuniones WHERE fecha < CURDATE() ORDER BY fecha DESC, hora DESC LIMIT 3")
+    return proximas, recientes
+
+
+def nombre_parcial(persona):
+    """'Ana María' 'Pérez Gómez' -> 'Ana María P. G.' (no se muestra el nombre completo en público)."""
+    iniciales = " ".join(f"{a[0]}." for a in persona["apellidos"].split())
+    return f"{persona['nombres']} {iniciales}"
+
+
 @app.route("/")
 def index():
-    return redirect(url_for("dashboard") if "usuario_id" in session else url_for("login"))
+    proximas, recientes = reuniones_portada()
+    return render_template("index.html", proximas=proximas, recientes=recientes,
+                           comisiones=COMISIONES, consulta=None)
+
+
+@app.route("/consulta", methods=["POST"])
+def consulta_certificados():
+    """Un vecino escribe su documento y ve si está habilitado y qué certificados puede pedir."""
+    documento = request.form.get("documento", "").strip()
+    consulta = {"documento": documento}
+    if not documento.isdigit() or not (5 <= len(documento) <= 12):
+        consulta["error"] = "Escribe un número de documento válido (entre 5 y 12 dígitos)."
+    else:
+        persona = db.query_one("SELECT * FROM personas WHERE numero_documento = %s", (documento,))
+        if not persona:
+            consulta["error"] = ("No encontramos ese documento en los libros de la junta. "
+                                 "Acércate al salón comunal para inscribirte.")
+        else:
+            afiliacion = db.query_one("SELECT estado FROM afiliados WHERE persona_id = %s",
+                                      (persona["id"],))
+            predios = db.query_one(
+                """SELECT COUNT(*) total, COALESCE(SUM(estado = 'habilitado'), 0) habilitados
+                   FROM propietarios WHERE persona_id = %s""",
+                (persona["id"],))
+            consulta.update(
+                nombre=nombre_parcial(persona),
+                afiliado=afiliacion["estado"] if afiliacion else None,
+                predios_total=predios["total"],
+                predios_habilitados=int(predios["habilitados"]),
+            )
+    proximas, recientes = reuniones_portada()
+    return render_template("index.html", proximas=proximas, recientes=recientes,
+                           comisiones=COMISIONES, consulta=consulta)
+
+
+# ---------- Rutas ----------
 
 
 @app.route("/login", methods=["GET", "POST"])
@@ -112,7 +188,7 @@ def login():
 def logout():
     session.clear()
     flash("Sesión cerrada correctamente.", "ok")
-    return redirect(url_for("login"))
+    return redirect(url_for("index"))
 
 
 @app.route("/dashboard")
@@ -521,6 +597,77 @@ def afiliados():
     )
     return render_template("afiliados.html", personas=filas, q=q, filtro=filtro,
                            filtros=FILTROS_LISTADO)
+
+
+# ---------- HU-07: reuniones (se publican en la página principal) ----------
+TIPOS_REUNION = ["ordinaria", "extraordinaria"]
+CAMPOS_REUNION = ["fecha", "hora", "lugar", "tema", "tipo", "descripcion"]
+
+
+def validar_reunion(d):
+    errores = []
+    try:
+        datetime.strptime(d["fecha"], "%Y-%m-%d")
+    except ValueError:
+        errores.append("La fecha de la reunión no es válida.")
+    try:
+        datetime.strptime(d["hora"], "%H:%M")
+    except ValueError:
+        errores.append("La hora de la reunión no es válida.")
+    if not d["lugar"]:
+        errores.append("El lugar es obligatorio.")
+    if not d["tema"]:
+        errores.append("El tema es obligatorio.")
+    if d["tipo"] not in TIPOS_REUNION:
+        errores.append("Tipo de reunión no válido.")
+    if len(d["lugar"]) > 150 or len(d["tema"]) > 150 or len(d["descripcion"]) > 2000:
+        errores.append("Lugar y tema admiten 150 caracteres; la descripción, 2000.")
+    return errores
+
+
+@app.route("/reuniones", methods=["GET", "POST"])
+@login_required
+def reuniones():
+    datos = {c: "" for c in CAMPOS_REUNION}
+    datos.update(tipo="ordinaria", lugar="Salón comunal", hora="19:00")
+    if request.method == "POST":
+        if session.get("rol") not in ("administrador", "secretario"):
+            flash("No tienes permisos para programar reuniones.", "error")
+            return redirect(url_for("reuniones"))
+        datos = {c: request.form.get(c, "").strip() for c in CAMPOS_REUNION}
+        errores = validar_reunion(datos)
+        if not errores:
+            db.execute(
+                """INSERT INTO reuniones (fecha, hora, lugar, tema, tipo, descripcion, creado_por)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s)""",
+                (datos["fecha"], datos["hora"], datos["lugar"], datos["tema"], datos["tipo"],
+                 datos["descripcion"] or None, session["usuario_id"]),
+            )
+            if datos["fecha"] >= date.today().isoformat():
+                flash("Reunión programada. Ya aparece en la página principal.", "ok")
+            else:
+                flash("Reunión registrada en el historial.", "ok")
+            return redirect(url_for("reuniones"))
+        for e in errores:
+            flash(e, "error")
+
+    lista = db.query_all("SELECT * FROM reuniones ORDER BY fecha DESC, hora DESC")
+    return render_template("reuniones.html", reuniones=lista, datos=datos, tipos=TIPOS_REUNION,
+                           hoy=date.today())
+
+
+@app.route("/reuniones/<int:reunion_id>/eliminar", methods=["POST"])
+@puede_editar
+def reunion_eliminar(reunion_id):
+    reunion = db.query_one("SELECT * FROM reuniones WHERE id = %s", (reunion_id,))
+    if not reunion:
+        abort(404)
+    if reunion["fecha"] < date.today():
+        flash("Solo se pueden eliminar reuniones que aún no se han realizado.", "error")
+    else:
+        db.execute("DELETE FROM reuniones WHERE id = %s", (reunion_id,))
+        flash("Reunión eliminada.", "ok")
+    return redirect(url_for("reuniones"))
 
 
 @app.errorhandler(404)

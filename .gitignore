@@ -11,3 +11,6 @@ venv/
 .vscode/
 .idea/
 Thumbs.db
+
+# Configuración local de Claude Code
+.claude/

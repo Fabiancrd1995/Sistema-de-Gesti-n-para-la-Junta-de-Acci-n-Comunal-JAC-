@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block titulo %}Reuniones - JAC{% endblock %}
+{% set editar = session.rol in ['administrador', 'secretario'] %}
+{% block contenido %}
+{% if editar %}
+<div class="card">
+  <h2>Programar reunión</h2>
+  <p class="ayuda">Las reuniones futuras se muestran en la página principal del barrio.</p>
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="rejilla">
+      <div><label for="fecha">Fecha *</label><input id="fecha" name="fecha" type="date" value="{{ datos.fecha }}" required></div>
+      <div><label for="hora">Hora *</label><input id="hora" name="hora" type="time" value="{{ datos.hora }}" required></div>
+      <div>
+        <label for="tipo">Tipo *</label>
+        <select id="tipo" name="tipo">
+          {% for t in tipos %}<option value="{{ t }}" {% if datos.tipo == t %}selected{% endif %}>{{ t|capitalize }}</option>{% endfor %}
+        </select>
+      </div>
+      <div><label for="lugar">Lugar *</label><input id="lugar" name="lugar" value="{{ datos.lugar }}" maxlength="150" required></div>
+    </div>
+    <label for="tema">Tema *</label>
+    <input id="tema" name="tema" value="{{ datos.tema }}" maxlength="150" required placeholder="Ej. Asamblea general: presupuesto 2027">
+    <label for="descripcion">Descripción / orden del día</label>
+    <textarea id="descripcion" name="descripcion" maxlength="2000">{{ datos.descripcion }}</textarea>
+    <button type="submit">Programar reunión</button>
+  </form>
+</div>
+{% endif %}
+
+<div class="card">
+  <h2>Reuniones</h2>
+  {% if reuniones %}
+  <div class="tabla-scroll">
+    <table>
+      <thead><tr><th>Fecha</th><th>Hora</th><th>Tema</th><th>Lugar</th><th>Tipo</th>{% if editar %}<th></th>{% endif %}</tr></thead>
+      <tbody>
+        {% for r in reuniones %}
+        <tr>
+          <td>{{ r.fecha|fecha }}{% if r.fecha >= hoy %} <span class="etiqueta habilitado">próxima</span>{% endif %}</td>
+          <td>{{ r.hora|hora }}</td>
+          <td>{{ r.tema }}</td>
+          <td>{{ r.lugar }}</td>
+          <td>{{ r.tipo|capitalize }}</td>
+          {% if editar %}
+          <td>
+            {% if r.fecha >= hoy %}
+            <form method="post" action="{{ url_for('reunion_eliminar', reunion_id=r.id) }}"
+                  onsubmit="return confirm('¿Eliminar esta reunión?');">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="peligro chico">Eliminar</button>
+            </form>
+            {% endif %}
+          </td>
+          {% endif %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+    <p>Aún no hay reuniones registradas.</p>
+  {% endif %}
+</div>
+{% endblock %}

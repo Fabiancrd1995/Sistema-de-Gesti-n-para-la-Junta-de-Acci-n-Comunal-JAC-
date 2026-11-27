@@ -64,3 +64,18 @@ CREATE TABLE IF NOT EXISTS propietarios (
     FOREIGN KEY (persona_id) REFERENCES personas(id),
     FOREIGN KEY (predio_id) REFERENCES predios(id)
 );
+
+-- HU-07: reuniones que se publican en la página principal
+CREATE TABLE IF NOT EXISTS reuniones (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    fecha DATE NOT NULL,
+    hora TIME NOT NULL,
+    lugar VARCHAR(150) NOT NULL,
+    tema VARCHAR(150) NOT NULL,
+    tipo ENUM('ordinaria','extraordinaria') NOT NULL DEFAULT 'ordinaria',
+    descripcion TEXT,
+    creado_por INT NULL,
+    creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_fecha (fecha),
+    FOREIGN KEY (creado_por) REFERENCES usuarios(id)
+);

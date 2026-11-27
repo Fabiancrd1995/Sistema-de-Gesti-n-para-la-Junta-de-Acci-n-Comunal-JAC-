@@ -28,9 +28,11 @@
         <span><small>Junta de Acción Comunal</small><strong>Barrio {{ nombre_barrio }}</strong></span>
       </a>
       <nav class="nav">
+        <a href="{{ url_for('index') }}">Inicio</a>
         {% if session.usuario_id %}
           <a href="{{ url_for('dashboard') }}">Panel</a>
           <a href="{{ url_for('afiliados') }}">Afiliados</a>
+          <a href="{{ url_for('reuniones') }}">Reuniones</a>
           {% if session.rol in ['administrador', 'secretario'] %}
             <a href="{{ url_for('afiliado_nuevo') }}">Inscribir</a>
           {% endif %}

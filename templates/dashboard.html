@@ -6,6 +6,12 @@
   <p class="ayuda">Tu rol es <strong>{{ session.rol }}</strong>.</p>
 </div>
 <div class="tarjetas">
+  <a class="tarjeta" href="{{ url_for('reuniones') }}">
+    <strong>Reuniones</strong><span>Programar y consultar reuniones</span>
+  </a>
+  <a class="tarjeta" href="{{ url_for('index') }}">
+    <strong>Página del barrio</strong><span>Lo que ven los vecinos</span>
+  </a>
   <a class="tarjeta" href="{{ url_for('afiliados') }}">
     <strong>Afiliados y propietarios</strong><span>Consultar y buscar en los libros</span>
   </a>
