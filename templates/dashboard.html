@@ -6,6 +6,9 @@
   <p class="ayuda">Tu rol es <strong>{{ session.rol }}</strong>.</p>
 </div>
 <div class="tarjetas">
+  <a class="tarjeta" href="{{ url_for('afiliados') }}">
+    <strong>Afiliados y propietarios</strong><span>Consultar y buscar en los libros</span>
+  </a>
   {% if session.rol in ['administrador', 'secretario'] %}
   <a class="tarjeta" href="{{ url_for('afiliado_nuevo') }}">
     <strong>Inscribir persona</strong><span>Libro de afiliados y libro de propietarios</span>

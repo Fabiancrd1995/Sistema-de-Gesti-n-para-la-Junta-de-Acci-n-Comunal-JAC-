@@ -30,6 +30,7 @@
       <nav class="nav">
         {% if session.usuario_id %}
           <a href="{{ url_for('dashboard') }}">Panel</a>
+          <a href="{{ url_for('afiliados') }}">Afiliados</a>
           {% if session.rol in ['administrador', 'secretario'] %}
             <a href="{{ url_for('afiliado_nuevo') }}">Inscribir</a>
           {% endif %}

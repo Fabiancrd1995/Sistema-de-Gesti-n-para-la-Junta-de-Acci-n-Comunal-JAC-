@@ -478,6 +478,51 @@ def propiedad_estado(persona_id, propiedad_id):
     return redirect(url_for("afiliado_detalle", persona_id=persona_id))
 
 
+# ---------- HU-03: listado de afiliados con búsqueda ----------
+FILTROS_LISTADO = {
+    "todos": ("Todos los inscritos", ""),
+    "habilitados": ("Afiliados habilitados", "a.estado = 'habilitado'"),
+    "deshabilitados": ("Afiliados deshabilitados", "a.estado = 'deshabilitado'"),
+    "propietarios": ("Propietarios", "EXISTS (SELECT 1 FROM propietarios x WHERE x.persona_id = p.id)"),
+}
+
+
+@app.route("/afiliados")
+@login_required
+def afiliados():
+    q = " ".join(request.args.get("q", "").split())[:100]  # normaliza espacios
+    filtro = request.args.get("filtro", "todos")
+    if filtro not in FILTROS_LISTADO:
+        filtro = "todos"
+
+    condiciones, params = [], []
+    # Cada palabra debe aparecer en el documento, los nombres o los apellidos
+    # ("Ana Pérez" encuentra a "Ana María Pérez Gómez").
+    for palabra in q.split()[:5]:
+        # Escapa los comodines de LIKE para que "%" o "_" se busquen literalmente
+        escapada = palabra.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        like = f"%{escapada}%"
+        condiciones.append("(p.numero_documento LIKE %s OR p.nombres LIKE %s OR p.apellidos LIKE %s)")
+        params += [like, like, like]
+    if FILTROS_LISTADO[filtro][1]:
+        condiciones.append(FILTROS_LISTADO[filtro][1])
+    where = ("WHERE " + " AND ".join(condiciones)) if condiciones else ""
+
+    filas = db.query_all(
+        f"""SELECT p.id, p.tipo_documento, p.numero_documento, p.nombres, p.apellidos,
+                   p.fecha_nacimiento, p.telefono, a.estado AS estado_afiliado, a.comision,
+                   (SELECT COUNT(*) FROM propietarios x WHERE x.persona_id = p.id) AS predios,
+                   (SELECT COUNT(*) FROM propietarios x
+                     WHERE x.persona_id = p.id AND x.estado = 'habilitado') AS predios_habilitados
+            FROM personas p LEFT JOIN afiliados a ON a.persona_id = p.id
+            {where}
+            ORDER BY p.apellidos, p.nombres""",
+        params,
+    )
+    return render_template("afiliados.html", personas=filas, q=q, filtro=filtro,
+                           filtros=FILTROS_LISTADO)
+
+
 @app.errorhandler(404)
 def no_encontrado(_):
     return render_template("404.html"), 404

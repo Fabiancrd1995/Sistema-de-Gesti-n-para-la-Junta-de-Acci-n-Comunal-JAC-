@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block titulo %}Afiliados - JAC{% endblock %}
+{% block contenido %}
+<div class="card">
+  <div class="encabezado">
+    <div>
+      <h2>Afiliados y propietarios</h2>
+      <p class="ayuda">Libro de afiliados y libro de propietarios del barrio.</p>
+    </div>
+    {% if session.rol in ['administrador', 'secretario'] %}
+      <a class="boton chico" href="{{ url_for('afiliado_nuevo') }}">+ Inscribir persona</a>
+    {% endif %}
+  </div>
+
+  <form method="get" class="rejilla" style="align-items:end;">
+    <div style="grid-column: span 2;">
+      <label for="q">Buscar</label>
+      <input id="q" name="q" value="{{ q }}" maxlength="100" placeholder="Documento, nombres o apellidos">
+    </div>
+    <div>
+      <label for="filtro">Mostrar</label>
+      <select id="filtro" name="filtro">
+        {% for clave, (texto, _) in filtros.items() %}
+          <option value="{{ clave }}" {% if filtro == clave %}selected{% endif %}>{{ texto }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="acciones">
+      <button type="submit">Buscar</button>
+      {% if q or filtro != 'todos' %}<a href="{{ url_for('afiliados') }}" style="margin-top:16px;">Limpiar</a>{% endif %}
+    </div>
+  </form>
+
+  <p class="ayuda" style="margin-top:16px;">{{ personas|length }} resultado(s){% if q %} para «{{ q }}»{% endif %}.</p>
+
+  {% if personas %}
+  <div class="tabla-scroll">
+    <table>
+      <thead>
+        <tr>
+          <th>Documento</th>
+          <th>Nombre</th>
+          <th>Edad</th>
+          <th>Afiliación</th>
+          <th>Predios</th>
+          <th>Comisión</th>
+          <th>Teléfono</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for p in personas %}
+        <tr>
+          <td>{{ p.tipo_documento }} {{ p.numero_documento }}</td>
+          <td><a href="{{ url_for('afiliado_detalle', persona_id=p.id) }}">{{ p.apellidos }}, {{ p.nombres }}</a></td>
+          <td>{{ p.fecha_nacimiento|edad }}</td>
+          <td>
+            {% if p.estado_afiliado %}
+              <span class="etiqueta {{ p.estado_afiliado }}">{{ p.estado_afiliado }}</span>
+            {% else %}
+              <span class="etiqueta neutra">no reside</span>
+            {% endif %}
+          </td>
+          <td>{% if p.predios %}{{ p.predios_habilitados }} de {{ p.predios }} habilitado(s){% else %}-{% endif %}</td>
+          <td>{{ p.comision or '-' }}</td>
+          <td>{{ p.telefono or '-' }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+    <p>No se encontraron personas con esos criterios.</p>
+  {% endif %}
+</div>
+{% endblock %}
