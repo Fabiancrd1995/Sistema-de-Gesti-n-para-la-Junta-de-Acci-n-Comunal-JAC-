@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block titulo %}Asistencia - JAC{% endblock %}
+{% block contenido %}
+<div class="card">
+  <p class="ayuda"><a href="{{ url_for('reuniones') }}">← Reuniones</a></p>
+  <h2>Asistencia: {{ reunion.tema }}</h2>
+  <p class="ayuda">{{ reunion.fecha|fecha_larga|capitalize }} · {{ reunion.hora|hora }} · {{ reunion.lugar }}</p>
+
+  {% if registro is defined %}
+    {% set presentes = registro|selectattr('asistio')|list|length %}
+    <p><strong>{{ presentes }}</strong> de {{ registro|length }} afiliados asistieron. La asistencia ya fue registrada y no se puede modificar.</p>
+    <div class="tabla-scroll">
+      <table>
+        <thead><tr><th>Documento</th><th>Nombre</th><th>Asistencia</th></tr></thead>
+        <tbody>
+          {% for a in registro %}
+          <tr>
+            <td>{{ a.tipo_documento }} {{ a.numero_documento }}</td>
+            <td><a href="{{ url_for('afiliado_detalle', persona_id=a.persona_id) }}">{{ a.apellidos }}, {{ a.nombres }}</a></td>
+            <td>{% if a.asistio %}<span class="etiqueta habilitado">asistió</span>{% else %}<span class="etiqueta deshabilitado">faltó</span>{% endif %}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% elif not convocados %}
+    <p>No hay afiliados habilitados convocados a esta reunión.</p>
+  {% else %}
+    <p class="ayuda">Marca a quienes asistieron. Quien falte suma una inasistencia; al llegar a
+      <strong>{{ maximo }} seguidas</strong> queda deshabilitado automáticamente. Asistir reinicia el conteo.
+      Una vez guardada, la asistencia no se puede modificar.</p>
+    <form method="post" onsubmit="return confirm('¿Guardar la asistencia? No se podrá modificar después.');">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label class="check"><input type="checkbox" id="todos"><span>Marcar a todos</span></label>
+      <div class="tabla-scroll">
+        <table>
+          <thead><tr><th>Asistió</th><th>Documento</th><th>Nombre</th><th>Faltas seguidas</th></tr></thead>
+          <tbody>
+            {% for a in convocados %}
+            <tr>
+              <td><input type="checkbox" name="asistio" value="{{ a.id }}" class="marca-asistencia"
+                         aria-label="Asistió {{ a.nombres }} {{ a.apellidos }}" style="width:auto;margin:0;"></td>
+              <td>{{ a.tipo_documento }} {{ a.numero_documento }}</td>
+              <td>{{ a.apellidos }}, {{ a.nombres }}</td>
+              <td>
+                {{ a.faltas_consecutivas }} de {{ maximo }}
+                {% if a.faltas_consecutivas + 1 >= maximo %}
+                  <span class="etiqueta deshabilitado">se deshabilita si falta</span>
+                {% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <button type="submit">Guardar asistencia</button>
+    </form>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  var todos = document.getElementById('todos');
+  if (todos) todos.addEventListener('change', function () {
+    document.querySelectorAll('.marca-asistencia').forEach(function (c) { c.checked = todos.checked; });
+  });
+</script>
+{% endblock %}

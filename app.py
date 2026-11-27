@@ -450,6 +450,7 @@ def afiliado_detalle(persona_id):
                         "tipo_residente": "arrendatario", "comision": ""}
     return render_template("afiliado_detalle.html", p=persona, afiliacion=afiliacion,
                            propiedades=propiedades, comisiones=COMISIONES,
+                           maximo_faltas=config.INASISTENCIAS_MAX,
                            nueva=nueva_afiliacion, hoy=date.today().isoformat())
 
 
@@ -662,12 +663,107 @@ def reunion_eliminar(reunion_id):
     reunion = db.query_one("SELECT * FROM reuniones WHERE id = %s", (reunion_id,))
     if not reunion:
         abort(404)
-    if reunion["fecha"] < date.today():
+    if reunion["fecha"] < date.today() or reunion["asistencia_registrada"]:
         flash("Solo se pueden eliminar reuniones que aún no se han realizado.", "error")
     else:
         db.execute("DELETE FROM reuniones WHERE id = %s", (reunion_id,))
         flash("Reunión eliminada.", "ok")
     return redirect(url_for("reuniones"))
+
+
+# ---------- Asistencia a reuniones y deshabilitación por inasistencia ----------
+# Regla: un afiliado que falta a INASISTENCIAS_MAX reuniones SEGUIDAS queda
+# deshabilitado automáticamente. Asistir a una reunión reinicia el conteo.
+def afiliados_convocados(reunion):
+    """Afiliados habilitados que ya estaban afiliados en la fecha de la reunión."""
+    return db.query_all(
+        """SELECT a.id, a.faltas_consecutivas, p.id AS persona_id, p.nombres, p.apellidos,
+                  p.tipo_documento, p.numero_documento
+           FROM afiliados a JOIN personas p ON p.id = a.persona_id
+           WHERE a.estado = 'habilitado' AND a.fecha_afiliacion <= %s
+           ORDER BY p.apellidos, p.nombres""",
+        (reunion["fecha"],),
+    )
+
+
+@app.route("/reuniones/<int:reunion_id>/asistencia", methods=["GET", "POST"])
+@puede_editar
+def reunion_asistencia(reunion_id):
+    reunion = db.query_one("SELECT * FROM reuniones WHERE id = %s", (reunion_id,))
+    if not reunion:
+        abort(404)
+    maximo = config.INASISTENCIAS_MAX
+
+    if reunion["asistencia_registrada"]:
+        registro = db.query_all(
+            """SELECT s.asistio, p.id AS persona_id, p.nombres, p.apellidos, p.tipo_documento,
+                      p.numero_documento
+               FROM asistencias s JOIN afiliados a ON a.id = s.afiliado_id
+               JOIN personas p ON p.id = a.persona_id
+               WHERE s.reunion_id = %s ORDER BY p.apellidos, p.nombres""",
+            (reunion_id,),
+        )
+        return render_template("asistencia.html", reunion=reunion, registro=registro, maximo=maximo)
+
+    if reunion["fecha"] > date.today():
+        flash("La asistencia se toma el día de la reunión o después.", "error")
+        return redirect(url_for("reuniones"))
+    # Las faltas se cuentan en orden: no se puede registrar una reunión anterior
+    # a otra que ya tiene la asistencia tomada.
+    posterior = db.query_one(
+        """SELECT fecha FROM reuniones WHERE asistencia_registrada = 1
+           AND (fecha > %s OR (fecha = %s AND hora > %s)) LIMIT 1""",
+        (reunion["fecha"], reunion["fecha"], reunion["hora"]),
+    )
+    if posterior:
+        flash("Ya se registró la asistencia de una reunión posterior; para no alterar el conteo "
+              "de faltas seguidas, esta reunión ya no admite registro.", "error")
+        return redirect(url_for("reuniones"))
+
+    convocados = afiliados_convocados(reunion)
+
+    if request.method == "POST":
+        presentes = set(request.form.getlist("asistio"))
+        deshabilitados, n_presentes = [], 0
+        try:
+            with db.transaccion() as cur:
+                # Bloquea la reunión para que no se registre dos veces al mismo tiempo
+                cur.execute("SELECT asistencia_registrada FROM reuniones WHERE id = %s FOR UPDATE",
+                            (reunion_id,))
+                if cur.fetchone()["asistencia_registrada"]:
+                    raise ErrorValidacion("La asistencia de esta reunión ya fue registrada.")
+                for a in convocados:
+                    asistio = str(a["id"]) in presentes
+                    n_presentes += asistio
+                    cur.execute("INSERT INTO asistencias (reunion_id, afiliado_id, asistio) "
+                                "VALUES (%s, %s, %s)", (reunion_id, a["id"], asistio))
+                    if asistio:
+                        cur.execute("UPDATE afiliados SET faltas_consecutivas = 0 WHERE id = %s",
+                                    (a["id"],))
+                    elif a["faltas_consecutivas"] + 1 >= maximo:
+                        cur.execute(
+                            """UPDATE afiliados SET faltas_consecutivas = faltas_consecutivas + 1,
+                                      estado = 'deshabilitado', motivo_estado = %s WHERE id = %s""",
+                            (f"{maximo} inasistencias seguidas (última: reunión del "
+                             f"{reunion['fecha']:%d/%m/%Y})", a["id"]),
+                        )
+                        deshabilitados.append(f"{a['nombres']} {a['apellidos']}")
+                    else:
+                        cur.execute("UPDATE afiliados SET faltas_consecutivas = faltas_consecutivas + 1 "
+                                    "WHERE id = %s", (a["id"],))
+                cur.execute("UPDATE reuniones SET asistencia_registrada = 1 WHERE id = %s",
+                            (reunion_id,))
+        except ErrorValidacion as e:
+            flash(str(e), "error")
+            return redirect(url_for("reunion_asistencia", reunion_id=reunion_id))
+
+        flash(f"Asistencia registrada: {n_presentes} de {len(convocados)} afiliados asistieron.", "ok")
+        if deshabilitados:
+            flash(f"Deshabilitados por {maximo} inasistencias seguidas: {', '.join(deshabilitados)}.",
+                  "error")
+        return redirect(url_for("reunion_asistencia", reunion_id=reunion_id))
+
+    return render_template("asistencia.html", reunion=reunion, convocados=convocados, maximo=maximo)
 
 
 @app.errorhandler(404)

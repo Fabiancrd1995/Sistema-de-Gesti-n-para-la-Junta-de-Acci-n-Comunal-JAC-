@@ -57,7 +57,7 @@
       <div><dt>Dirección de residencia</dt><dd>{{ afiliacion.direccion_residencia }}</dd></div>
       <div><dt>Reside como</dt><dd>{{ afiliacion.tipo_residente|capitalize }}</dd></div>
       <div><dt>Comisión de trabajo</dt><dd>{{ afiliacion.comision or 'Ninguna' }}</dd></div>
-      <div><dt>Inasistencias seguidas</dt><dd>{{ afiliacion.faltas_consecutivas }}</dd></div>
+      <div><dt>Inasistencias seguidas</dt><dd>{{ afiliacion.faltas_consecutivas }} de {{ maximo_faltas }}</dd></div>
     </dl>
     {% if afiliacion.motivo_estado %}<p class="ayuda">Motivo del estado: {{ afiliacion.motivo_estado }}</p>{% endif %}
     {{ cambio_estado(url_for('afiliacion_estado', persona_id=p.id), afiliacion.estado) }}

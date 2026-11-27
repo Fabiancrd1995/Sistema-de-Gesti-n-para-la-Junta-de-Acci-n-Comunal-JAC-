@@ -33,7 +33,7 @@
   {% if reuniones %}
   <div class="tabla-scroll">
     <table>
-      <thead><tr><th>Fecha</th><th>Hora</th><th>Tema</th><th>Lugar</th><th>Tipo</th>{% if editar %}<th></th>{% endif %}</tr></thead>
+      <thead><tr><th>Fecha</th><th>Hora</th><th>Tema</th><th>Lugar</th><th>Tipo</th>{% if editar %}<th>Asistencia</th><th></th>{% endif %}</tr></thead>
       <tbody>
         {% for r in reuniones %}
         <tr>
@@ -44,7 +44,14 @@
           <td>{{ r.tipo|capitalize }}</td>
           {% if editar %}
           <td>
-            {% if r.fecha >= hoy %}
+            {% if r.asistencia_registrada %}
+              <a href="{{ url_for('reunion_asistencia', reunion_id=r.id) }}">Ver registro</a>
+            {% elif r.fecha <= hoy %}
+              <a href="{{ url_for('reunion_asistencia', reunion_id=r.id) }}">Tomar asistencia</a>
+            {% else %}-{% endif %}
+          </td>
+          <td>
+            {% if r.fecha >= hoy and not r.asistencia_registrada %}
             <form method="post" action="{{ url_for('reunion_eliminar', reunion_id=r.id) }}"
                   onsubmit="return confirm('¿Eliminar esta reunión?');">
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

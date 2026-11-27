@@ -74,8 +74,19 @@ CREATE TABLE IF NOT EXISTS reuniones (
     tema VARCHAR(150) NOT NULL,
     tipo ENUM('ordinaria','extraordinaria') NOT NULL DEFAULT 'ordinaria',
     descripcion TEXT,
+    asistencia_registrada TINYINT(1) NOT NULL DEFAULT 0,
     creado_por INT NULL,
     creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     INDEX idx_fecha (fecha),
     FOREIGN KEY (creado_por) REFERENCES usuarios(id)
+);
+
+-- Asistencia a reuniones: 10 faltas seguidas deshabilitan al afiliado
+CREATE TABLE IF NOT EXISTS asistencias (
+    reunion_id INT NOT NULL,
+    afiliado_id INT NOT NULL,
+    asistio TINYINT(1) NOT NULL,
+    PRIMARY KEY (reunion_id, afiliado_id),
+    FOREIGN KEY (reunion_id) REFERENCES reuniones(id),
+    FOREIGN KEY (afiliado_id) REFERENCES afiliados(id)
 );
