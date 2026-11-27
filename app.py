@@ -1,10 +1,13 @@
 import re
 import secrets
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from functools import wraps
 
 import pymysql
 from flask import Flask, abort, flash, redirect, render_template, request, session, url_for
+from flask_limiter import Limiter
+from flask_limiter.util import get_remote_address
+from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import check_password_hash
 
 import config
@@ -12,6 +15,28 @@ import db
 
 app = Flask(__name__)
 app.secret_key = config.SECRET_KEY
+
+# ---------- Seguridad para producción ----------
+app.config.update(
+    SESSION_COOKIE_HTTPONLY=True,          # JavaScript no puede leer la cookie de sesión
+    SESSION_COOKIE_SAMESITE="Lax",
+    SESSION_COOKIE_SECURE=not config.DEBUG,  # en el servidor la cookie solo viaja por HTTPS
+    PERMANENT_SESSION_LIFETIME=timedelta(hours=8),
+)
+if not config.DEBUG:
+    # En PythonAnywhere la app está detrás de un proxy: así se lee la IP real del visitante
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1)
+
+# Límite de intentos (login y consulta pública) para frenar ataques por fuerza bruta
+limiter = Limiter(get_remote_address, app=app, storage_uri="memory://")
+
+
+@app.errorhandler(429)
+def demasiados_intentos(_):
+    flash("Demasiados intentos. Espera un minuto e inténtalo de nuevo.", "error")
+    if request.endpoint == "consulta_certificados":
+        return redirect(url_for("index") + "#consulta")
+    return redirect(url_for("login"))
 
 
 # ---------- Protección CSRF para todos los formularios POST ----------
@@ -132,6 +157,7 @@ def index():
 
 
 @app.route("/consulta", methods=["POST"])
+@limiter.limit("20 per minute")
 def consulta_certificados():
     """Un vecino escribe su documento y ve si está habilitado y qué certificados puede pedir."""
     documento = request.form.get("documento", "").strip()
@@ -165,6 +191,7 @@ def consulta_certificados():
 
 
 @app.route("/login", methods=["GET", "POST"])
+@limiter.limit("5 per minute", methods=["POST"])
 def login():
     if request.method == "POST":
         correo = request.form.get("correo", "").strip().lower()
@@ -175,6 +202,7 @@ def login():
         )
         if usuario and check_password_hash(usuario["password_hash"], password):
             session.clear()
+            session.permanent = True  # la sesión caduca a las 8 horas
             session["usuario_id"] = usuario["id"]
             session["nombre"] = usuario["nombre"]
             session["rol"] = usuario["rol"]
@@ -771,5 +799,10 @@ def no_encontrado(_):
     return render_template("404.html"), 404
 
 
+@app.errorhandler(500)
+def error_interno(_):
+    return render_template("500.html"), 500
+
+
 if __name__ == "__main__":
-    app.run(debug=True)
+    app.run(debug=config.DEBUG)

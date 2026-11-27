@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block titulo %}Error - JAC{% endblock %}
+{% block ancho %}estrecho{% endblock %}
+{% block contenido %}
+<div class="card">
+  <h2>Algo salió mal</h2>
+  <p>Tuvimos un problema al procesar tu solicitud. Inténtalo de nuevo en unos minutos.
+     Si el problema continúa, avísale a la junta.</p>
+  <a class="boton" href="{{ url_for('index') }}">Volver al inicio</a>
+</div>
+{% endblock %}

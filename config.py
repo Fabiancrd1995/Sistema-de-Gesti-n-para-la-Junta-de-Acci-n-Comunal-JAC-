@@ -14,5 +14,8 @@ NOMBRE_BARRIO = os.getenv("JAC_NOMBRE_BARRIO", "El Brillante")
 # Inasistencias seguidas a reuniones que deshabilitan a un afiliado
 INASISTENCIAS_MAX = int(os.getenv("JAC_INASISTENCIAS_MAX", "10"))
 
+# 1 solo en tu computadora. En el servidor debe quedar en 0 (o no definirse).
+DEBUG = os.getenv("JAC_DEBUG", "0") == "1"
+
 if not SECRET_KEY:
     raise RuntimeError("Falta JAC_SECRET_KEY en el archivo .env (ver .env.example).")

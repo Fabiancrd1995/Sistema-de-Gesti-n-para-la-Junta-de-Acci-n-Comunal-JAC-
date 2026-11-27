@@ -2,3 +2,4 @@ Flask==3.0.3
 PyMySQL==1.1.1
 cryptography==43.0.1
 python-dotenv==1.2.2
+Flask-Limiter==3.8.0
