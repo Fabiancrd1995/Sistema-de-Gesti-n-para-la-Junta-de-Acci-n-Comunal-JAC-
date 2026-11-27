@@ -12,3 +12,55 @@ CREATE TABLE IF NOT EXISTS usuarios (
     activo TINYINT(1) NOT NULL DEFAULT 1,
     creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
+
+-- HU-02: personas inscritas (datos comunes a los dos libros)
+CREATE TABLE IF NOT EXISTS personas (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    tipo_documento ENUM('CC','CE','TI','PPT') NOT NULL DEFAULT 'CC',
+    numero_documento VARCHAR(20) NOT NULL UNIQUE,   -- documento único: sin duplicados
+    nombres VARCHAR(100) NOT NULL,
+    apellidos VARCHAR(100) NOT NULL,
+    fecha_nacimiento DATE NOT NULL,                 -- la edad se calcula con este dato
+    telefono VARCHAR(20),
+    correo VARCHAR(120),
+    ocupacion VARCHAR(100),
+    observaciones TEXT,                             -- observaciones / novedades
+    creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_nombre (apellidos, nombres)
+);
+
+-- HU-02: libro de afiliados (solo residentes del barrio, mayores de 14 años)
+CREATE TABLE IF NOT EXISTS afiliados (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    persona_id INT NOT NULL UNIQUE,
+    fecha_afiliacion DATE NOT NULL,
+    direccion_residencia VARCHAR(150) NOT NULL,
+    tipo_residente ENUM('propietario','arrendatario') NOT NULL,
+    comision VARCHAR(40),                           -- comisión de trabajo
+    estado ENUM('habilitado','deshabilitado') NOT NULL DEFAULT 'habilitado',
+    motivo_estado VARCHAR(255),
+    faltas_consecutivas INT NOT NULL DEFAULT 0,
+    FOREIGN KEY (persona_id) REFERENCES personas(id)
+);
+
+-- HU-02: predios del barrio (un predio puede tener varios propietarios)
+CREATE TABLE IF NOT EXISTS predios (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    manzana VARCHAR(10) NOT NULL,
+    lote VARCHAR(10) NOT NULL,
+    matricula_inmobiliaria VARCHAR(30) NOT NULL UNIQUE,
+    UNIQUE KEY uk_manzana_lote (manzana, lote)
+);
+
+-- HU-02: libro de propietarios (pueden vivir o no en el barrio)
+CREATE TABLE IF NOT EXISTS propietarios (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    persona_id INT NOT NULL,
+    predio_id INT NOT NULL,
+    fecha_registro DATE NOT NULL,
+    estado ENUM('habilitado','deshabilitado') NOT NULL DEFAULT 'habilitado',
+    motivo_estado VARCHAR(255),
+    UNIQUE KEY uk_persona_predio (persona_id, predio_id),
+    FOREIGN KEY (persona_id) REFERENCES personas(id),
+    FOREIGN KEY (predio_id) REFERENCES predios(id)
+);

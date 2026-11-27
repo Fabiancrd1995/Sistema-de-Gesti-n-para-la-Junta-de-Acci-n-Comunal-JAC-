@@ -1,7 +1,10 @@
+import re
 import secrets
+from datetime import date, datetime
 from functools import wraps
 
-from flask import Flask, flash, redirect, render_template, request, session, url_for
+import pymysql
+from flask import Flask, abort, flash, redirect, render_template, request, session, url_for
 from werkzeug.security import check_password_hash
 
 import config
@@ -31,6 +34,27 @@ def verificar_csrf():
             return redirect(request.url)
 
 
+# ---------- Utilidades para las plantillas ----------
+def calcular_edad(nacimiento, hoy=None):
+    if not nacimiento:
+        return None
+    hoy = hoy or date.today()
+    return hoy.year - nacimiento.year - ((hoy.month, hoy.day) < (nacimiento.month, nacimiento.day))
+
+
+app.jinja_env.filters["edad"] = calcular_edad
+
+
+@app.template_filter("fecha")
+def formato_fecha(valor):
+    return valor.strftime("%d/%m/%Y") if valor else "-"
+
+
+@app.context_processor
+def datos_globales():
+    return {"nombre_barrio": config.NOMBRE_BARRIO}
+
+
 # ---------- Control de acceso por rol (HU-01) ----------
 def login_required(f):
     @wraps(f)
@@ -53,6 +77,9 @@ def roles_required(*roles):
             return f(*args, **kwargs)
         return wrapper
     return decorator
+
+
+puede_editar = roles_required("administrador", "secretario")
 
 
 # ---------- Rutas ----------
@@ -92,6 +119,368 @@ def logout():
 @login_required
 def dashboard():
     return render_template("dashboard.html")
+
+
+# ---------- HU-02: registrar afiliado / propietario ----------
+# Reglas de inscripción:
+#  - Libro de afiliados: solo quien RESIDE en el barrio (como propietario o
+#    arrendatario) y tiene 14 años o más.
+#  - Libro de propietarios: dueños de un predio del barrio, vivan o no en él.
+#  - Si no reside ni es propietario, no se puede inscribir.
+TIPOS_DOC = ["CC", "CE", "TI", "PPT"]
+COMISIONES = ["Salud", "Deportes", "Obras", "Convivencia", "Cultura", "Educación", "Medio ambiente"]
+TIPOS_RESIDENTE = ["propietario", "arrendatario"]
+EDAD_MINIMA_AFILIADO = 14
+
+CORREO_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+# Matrícula inmobiliaria: código del círculo registral + número. Ej. 50C-1234567, 001-98765
+MATRICULA_RE = re.compile(r"^\d{2,3}[A-Z]?-\d{1,10}$")
+CODIGO_PREDIO_RE = re.compile(r"^[A-Z0-9]{1,10}$")
+
+CAMPOS_PERSONA = ["tipo_documento", "numero_documento", "nombres", "apellidos", "fecha_nacimiento",
+                  "telefono", "correo", "ocupacion", "observaciones"]
+CAMPOS_AFILIACION = ["fecha_afiliacion", "direccion_residencia", "tipo_residente", "comision"]
+CAMPOS_PREDIO = ["manzana", "lote", "matricula_inmobiliaria"]
+
+# Longitudes máximas según las columnas de la base de datos
+MAX_LEN = {"nombres": 100, "apellidos": 100, "correo": 120, "ocupacion": 100,
+           "observaciones": 1000, "direccion_residencia": 150, "manzana": 10, "lote": 10,
+           "matricula_inmobiliaria": 30}
+
+
+class ErrorValidacion(Exception):
+    """Error de una regla de negocio detectado dentro de una transacción."""
+
+
+def leer_formulario(campos):
+    datos = {c: request.form.get(c, "").strip() for c in campos}
+    if "correo" in datos:
+        datos["correo"] = datos["correo"].lower()
+    if "telefono" in datos:
+        datos["telefono"] = datos["telefono"].replace(" ", "")
+    for c in CAMPOS_PREDIO:
+        if c in datos:
+            datos[c] = datos[c].upper().replace(" ", "")
+    return datos
+
+
+def validar_longitudes(datos, errores):
+    for campo, maximo in MAX_LEN.items():
+        if campo in datos and len(datos[campo]) > maximo:
+            errores.append(f"El campo {campo.replace('_', ' ')} admite máximo {maximo} caracteres.")
+
+
+def leer_fecha(texto, nombre, errores, obligatoria=False):
+    """Convierte AAAA-MM-DD a date. Devuelve None si falta o no es válida."""
+    if not texto:
+        if obligatoria:
+            errores.append(f"La {nombre} es obligatoria.")
+        return None
+    try:
+        fecha = datetime.strptime(texto, "%Y-%m-%d").date()
+    except ValueError:
+        errores.append(f"La {nombre} no es válida.")
+        return None
+    if fecha.year < 1900:
+        errores.append(f"La {nombre} no es válida.")
+        return None
+    if fecha > date.today():
+        errores.append(f"La {nombre} no puede ser futura.")
+        return None
+    return fecha
+
+
+def validar_persona(d, errores):
+    """Valida los datos personales y devuelve la fecha de nacimiento."""
+    if d["tipo_documento"] not in TIPOS_DOC:
+        errores.append("Tipo de documento no válido.")
+    if not d["numero_documento"].isdigit() or not (5 <= len(d["numero_documento"]) <= 12):
+        errores.append("El número de documento debe tener entre 5 y 12 dígitos.")
+    if not d["nombres"]:
+        errores.append("Los nombres son obligatorios.")
+    if not d["apellidos"]:
+        errores.append("Los apellidos son obligatorios.")
+    nacimiento = leer_fecha(d["fecha_nacimiento"], "fecha de nacimiento", errores, obligatoria=True)
+    if d["telefono"] and (not d["telefono"].isdigit() or not (7 <= len(d["telefono"]) <= 15)):
+        errores.append("El teléfono debe tener entre 7 y 15 dígitos.")
+    if d["correo"] and not CORREO_RE.match(d["correo"]):
+        errores.append("El correo no tiene un formato válido.")
+    validar_longitudes(d, errores)
+    return nacimiento
+
+
+def validar_afiliacion(d, nacimiento, errores):
+    """Valida los datos del libro de afiliados (solo residentes mayores de 14)."""
+    fecha_af = leer_fecha(d["fecha_afiliacion"], "fecha de afiliación", errores, obligatoria=True)
+    if not d["direccion_residencia"]:
+        errores.append("La dirección de residencia es obligatoria para afiliarse.")
+    if d["tipo_residente"] not in TIPOS_RESIDENTE:
+        errores.append("Indica si reside como propietario o como arrendatario.")
+    if d["comision"] and d["comision"] not in COMISIONES:
+        errores.append("Comisión de trabajo no válida.")
+    if nacimiento and fecha_af:
+        if calcular_edad(nacimiento, fecha_af) < EDAD_MINIMA_AFILIADO:
+            errores.append(f"Para afiliarse debe tener al menos {EDAD_MINIMA_AFILIADO} años "
+                           "en la fecha de afiliación.")
+    validar_longitudes(d, errores)
+    return fecha_af
+
+
+def validar_predio(d, errores):
+    if not CODIGO_PREDIO_RE.match(d["manzana"]):
+        errores.append("La manzana es obligatoria (letras o números, máximo 10).")
+    if not CODIGO_PREDIO_RE.match(d["lote"]):
+        errores.append("El lote es obligatorio (letras o números, máximo 10).")
+    if not MATRICULA_RE.match(d["matricula_inmobiliaria"]):
+        errores.append("La matrícula inmobiliaria debe tener el formato círculo-número, "
+                       "por ejemplo 50C-1234567.")
+
+
+def resolver_predio(cur, d):
+    """Devuelve el id del predio si ya existe (copropietarios) o None si es nuevo.
+
+    Lanza ErrorValidacion si la matrícula y la manzana/lote no coinciden con lo registrado.
+    """
+    cur.execute("SELECT * FROM predios WHERE matricula_inmobiliaria = %s",
+                (d["matricula_inmobiliaria"],))
+    por_matricula = cur.fetchone()
+    cur.execute("SELECT * FROM predios WHERE manzana = %s AND lote = %s", (d["manzana"], d["lote"]))
+    por_ubicacion = cur.fetchone()
+
+    if por_matricula and por_ubicacion and por_matricula["id"] == por_ubicacion["id"]:
+        return por_matricula["id"]
+    if por_matricula:
+        raise ErrorValidacion(
+            f"La matrícula {d['matricula_inmobiliaria']} ya está registrada para la manzana "
+            f"{por_matricula['manzana']}, lote {por_matricula['lote']}.")
+    if por_ubicacion:
+        raise ErrorValidacion(
+            f"La manzana {d['manzana']}, lote {d['lote']} ya está registrada con la matrícula "
+            f"{por_ubicacion['matricula_inmobiliaria']}.")
+    return None
+
+
+def registrar_propiedad(cur, persona_id, d):
+    predio_id = resolver_predio(cur, d)
+    if predio_id is None:
+        cur.execute("INSERT INTO predios (manzana, lote, matricula_inmobiliaria) VALUES (%s, %s, %s)",
+                    (d["manzana"], d["lote"], d["matricula_inmobiliaria"]))
+        predio_id = cur.lastrowid
+    cur.execute("SELECT id FROM propietarios WHERE persona_id = %s AND predio_id = %s",
+                (persona_id, predio_id))
+    if cur.fetchone():
+        raise ErrorValidacion("Esta persona ya figura como propietaria de ese predio.")
+    cur.execute("INSERT INTO propietarios (persona_id, predio_id, fecha_registro) VALUES (%s, %s, %s)",
+                (persona_id, predio_id, date.today()))
+
+
+def insertar_afiliacion(cur, persona_id, d):
+    cur.execute(
+        """INSERT INTO afiliados (persona_id, fecha_afiliacion, direccion_residencia,
+                                  tipo_residente, comision)
+           VALUES (%s, %s, %s, %s, %s)""",
+        (persona_id, d["fecha_afiliacion"], d["direccion_residencia"], d["tipo_residente"],
+         d["comision"] or None),
+    )
+
+
+@app.route("/afiliados/nuevo", methods=["GET", "POST"])
+@puede_editar
+def afiliado_nuevo():
+    campos = CAMPOS_PERSONA + CAMPOS_AFILIACION + CAMPOS_PREDIO
+    datos = {c: "" for c in campos}
+    datos.update(tipo_documento="CC", tipo_residente="arrendatario",
+                 fecha_afiliacion=date.today().isoformat())
+    reside, es_propietario = True, False
+
+    if request.method == "POST":
+        datos = leer_formulario(campos)
+        reside = request.form.get("reside") == "1"
+        es_propietario = request.form.get("es_propietario") == "1"
+
+        errores = []
+        nacimiento = validar_persona(datos, errores)
+        if not reside and not es_propietario:
+            errores.append("Solo se puede inscribir a quien reside en el barrio o es propietario "
+                           "de un predio en él.")
+        if reside:
+            validar_afiliacion(datos, nacimiento, errores)
+            if datos["tipo_residente"] == "propietario" and not es_propietario:
+                errores.append("Si vive en un predio propio, marca también «Es propietario» y "
+                               "registra el predio.")
+        if es_propietario:
+            validar_predio(datos, errores)
+
+        # Validación de duplicados antes de guardar
+        if not errores and db.query_one("SELECT id FROM personas WHERE numero_documento = %s",
+                                        (datos["numero_documento"],)):
+            errores.append("Ya existe una persona con ese número de documento. Búscala en el "
+                           "listado para agregarle un predio o su afiliación.")
+
+        if not errores:
+            try:
+                with db.transaccion() as cur:
+                    cur.execute(
+                        """INSERT INTO personas (tipo_documento, numero_documento, nombres, apellidos,
+                               fecha_nacimiento, telefono, correo, ocupacion, observaciones)
+                           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                        (datos["tipo_documento"], datos["numero_documento"], datos["nombres"],
+                         datos["apellidos"], datos["fecha_nacimiento"], datos["telefono"] or None,
+                         datos["correo"] or None, datos["ocupacion"] or None,
+                         datos["observaciones"] or None),
+                    )
+                    persona_id = cur.lastrowid
+                    if reside:
+                        insertar_afiliacion(cur, persona_id, datos)
+                    if es_propietario:
+                        registrar_propiedad(cur, persona_id, datos)
+            except ErrorValidacion as e:
+                errores.append(str(e))
+            except pymysql.err.IntegrityError:
+                # Dos registros simultáneos con el mismo documento o predio: lo frena la BD
+                errores.append("Ya existe un registro con ese documento o predio. Revisa los datos.")
+            else:
+                flash("Persona inscrita correctamente.", "ok")
+                return redirect(url_for("afiliado_detalle", persona_id=persona_id))
+
+        for e in errores:
+            flash(e, "error")
+
+    return render_template("afiliado_form.html", datos=datos, reside=reside,
+                           es_propietario=es_propietario, tipos=TIPOS_DOC, comisiones=COMISIONES,
+                           edad_minima=EDAD_MINIMA_AFILIADO, hoy=date.today().isoformat())
+
+
+# ---------- HU-02: ficha de la persona y cambios de condición ----------
+def obtener_persona(persona_id):
+    persona = db.query_one("SELECT * FROM personas WHERE id = %s", (persona_id,))
+    if not persona:
+        abort(404)
+    return persona
+
+
+@app.route("/afiliados/<int:persona_id>")
+@login_required
+def afiliado_detalle(persona_id):
+    persona = obtener_persona(persona_id)
+    afiliacion = db.query_one("SELECT * FROM afiliados WHERE persona_id = %s", (persona_id,))
+    propiedades = db.query_all(
+        """SELECT pr.*, p.manzana, p.lote, p.matricula_inmobiliaria
+           FROM propietarios pr JOIN predios p ON p.id = pr.predio_id
+           WHERE pr.persona_id = %s ORDER BY p.manzana, p.lote""",
+        (persona_id,),
+    )
+    nueva_afiliacion = {"fecha_afiliacion": date.today().isoformat(), "direccion_residencia": "",
+                        "tipo_residente": "arrendatario", "comision": ""}
+    return render_template("afiliado_detalle.html", p=persona, afiliacion=afiliacion,
+                           propiedades=propiedades, comisiones=COMISIONES,
+                           nueva=nueva_afiliacion, hoy=date.today().isoformat())
+
+
+@app.route("/afiliados/<int:persona_id>/afiliacion", methods=["POST"])
+@puede_editar
+def afiliacion_agregar(persona_id):
+    """Afilia a una persona ya inscrita como propietaria que pasa a vivir en el barrio."""
+    persona = obtener_persona(persona_id)
+    datos = leer_formulario(CAMPOS_AFILIACION)
+    errores = []
+    validar_afiliacion(datos, persona["fecha_nacimiento"], errores)
+    if not errores and datos["tipo_residente"] == "propietario" and not db.query_one(
+            "SELECT id FROM propietarios WHERE persona_id = %s AND estado = 'habilitado'", (persona_id,)):
+        errores.append("Para residir como propietario debe tener un predio habilitado a su nombre.")
+    if not errores:
+        try:
+            with db.transaccion() as cur:
+                insertar_afiliacion(cur, persona_id, datos)
+        except pymysql.err.IntegrityError:
+            errores.append("Esta persona ya está en el libro de afiliados.")
+        else:
+            flash("Afiliación registrada.", "ok")
+    for e in errores:
+        flash(e, "error")
+    return redirect(url_for("afiliado_detalle", persona_id=persona_id))
+
+
+@app.route("/afiliados/<int:persona_id>/predios", methods=["POST"])
+@puede_editar
+def predio_agregar(persona_id):
+    obtener_persona(persona_id)
+    datos = leer_formulario(CAMPOS_PREDIO)
+    errores = []
+    validar_predio(datos, errores)
+    if not errores:
+        try:
+            with db.transaccion() as cur:
+                registrar_propiedad(cur, persona_id, datos)
+        except ErrorValidacion as e:
+            errores.append(str(e))
+        except pymysql.err.IntegrityError:
+            errores.append("Ese predio ya está registrado. Revisa los datos.")
+        else:
+            flash("Predio agregado al libro de propietarios.", "ok")
+    for e in errores:
+        flash(e, "error")
+    return redirect(url_for("afiliado_detalle", persona_id=persona_id))
+
+
+def leer_cambio_estado():
+    """Lee acción y motivo del formulario. Devuelve (nuevo_estado, motivo) o (None, None)."""
+    accion = request.form.get("accion")
+    motivo = request.form.get("motivo", "").strip()[:255]
+    if accion not in ("habilitar", "deshabilitar"):
+        flash("Acción no válida.", "error")
+        return None, None
+    if accion == "deshabilitar" and not motivo:
+        flash("Indica el motivo de la deshabilitación (por ejemplo, «ya no reside en el barrio»).",
+              "error")
+        return None, None
+    return ("habilitado" if accion == "habilitar" else "deshabilitado"), motivo or None
+
+
+@app.route("/afiliados/<int:persona_id>/afiliacion/estado", methods=["POST"])
+@puede_editar
+def afiliacion_estado(persona_id):
+    obtener_persona(persona_id)
+    estado, motivo = leer_cambio_estado()
+    if estado:
+        # Al rehabilitar se reinicia el conteo de inasistencias
+        filas = db.query_one("SELECT id FROM afiliados WHERE persona_id = %s", (persona_id,))
+        if filas:
+            db.execute(
+                """UPDATE afiliados SET estado = %s, motivo_estado = %s,
+                          faltas_consecutivas = IF(%s = 'habilitado', 0, faltas_consecutivas)
+                   WHERE persona_id = %s""",
+                (estado, motivo, estado, persona_id),
+            )
+            flash(f"Afiliación {estado[:-1]}a.", "ok")  # habilitada / deshabilitada
+    return redirect(url_for("afiliado_detalle", persona_id=persona_id))
+
+
+@app.route("/afiliados/<int:persona_id>/propiedad/<int:propiedad_id>/estado", methods=["POST"])
+@puede_editar
+def propiedad_estado(persona_id, propiedad_id):
+    obtener_persona(persona_id)
+    estado, motivo = leer_cambio_estado()
+    if estado:
+        db.execute("UPDATE propietarios SET estado = %s, motivo_estado = %s "
+                   "WHERE id = %s AND persona_id = %s",
+                   (estado, motivo, propiedad_id, persona_id))
+        flash(f"Registro de propietario {estado}.", "ok")
+        if estado == "deshabilitado":
+            afiliacion = db.query_one(
+                "SELECT tipo_residente, estado FROM afiliados WHERE persona_id = %s", (persona_id,))
+            otra = db.query_one("SELECT id FROM propietarios WHERE persona_id = %s "
+                                "AND estado = 'habilitado'", (persona_id,))
+            if afiliacion and afiliacion["estado"] == "habilitado" \
+                    and afiliacion["tipo_residente"] == "propietario" and not otra:
+                flash("Revisa la afiliación: figura como residente propietario y ya no tiene "
+                      "predios habilitados. Si ya no vive en el barrio, deshabilítala.", "error")
+    return redirect(url_for("afiliado_detalle", persona_id=persona_id))
+
+
+@app.errorhandler(404)
+def no_encontrado(_):
+    return render_template("404.html"), 404
 
 
 if __name__ == "__main__":

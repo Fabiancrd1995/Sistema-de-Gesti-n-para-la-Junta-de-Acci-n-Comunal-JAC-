@@ -3,6 +3,13 @@
 {% block contenido %}
 <div class="card">
   <h2>Bienvenido, {{ session.nombre }}</h2>
-  <p>Tu rol es <strong>{{ session.rol }}</strong>.</p>
+  <p class="ayuda">Tu rol es <strong>{{ session.rol }}</strong>.</p>
+</div>
+<div class="tarjetas">
+  {% if session.rol in ['administrador', 'secretario'] %}
+  <a class="tarjeta" href="{{ url_for('afiliado_nuevo') }}">
+    <strong>Inscribir persona</strong><span>Libro de afiliados y libro de propietarios</span>
+  </a>
+  {% endif %}
 </div>
 {% endblock %}

@@ -10,6 +10,7 @@ DB_USER = os.getenv("JAC_DB_USER", "root")
 DB_PASSWORD = os.getenv("JAC_DB_PASSWORD", "")
 DB_NAME = os.getenv("JAC_DB_NAME", "jac_db")
 SECRET_KEY = os.getenv("JAC_SECRET_KEY")
+NOMBRE_BARRIO = os.getenv("JAC_NOMBRE_BARRIO", "Los Almendros")
 
 if not SECRET_KEY:
     raise RuntimeError("Falta JAC_SECRET_KEY en el archivo .env (ver .env.example).")

@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block titulo %}No encontrado - JAC{% endblock %}
+{% block ancho %}estrecho{% endblock %}
+{% block contenido %}
+<div class="card">
+  <h2>No encontramos esa página</h2>
+  <p>Puede que el registro no exista o que el enlace esté mal escrito.</p>
+  <a class="boton" href="{{ url_for('index') }}">Volver al inicio</a>
+</div>
+{% endblock %}

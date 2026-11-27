@@ -1,0 +1,131 @@
+{% extends "base.html" %}
+{% block titulo %}{{ p.nombres }} {{ p.apellidos }} - JAC{% endblock %}
+{% set editar = session.rol in ['administrador', 'secretario'] %}
+
+{% macro cambio_estado(accion_url, estado) %}
+  {% if editar %}
+  <form method="post" action="{{ accion_url }}" class="bloque-estado">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {% if estado == 'habilitado' %}
+      <input type="hidden" name="accion" value="deshabilitar">
+      <input name="motivo" maxlength="255" required aria-label="Motivo"
+             placeholder="Motivo (ej. ya no reside en el barrio, vendió el predio)">
+      <button type="submit" class="peligro chico">Deshabilitar</button>
+    {% else %}
+      <input type="hidden" name="accion" value="habilitar">
+      <input name="motivo" maxlength="255" aria-label="Motivo" placeholder="Observación (opcional)">
+      <button type="submit" class="chico">Habilitar de nuevo</button>
+    {% endif %}
+  </form>
+  {% endif %}
+{% endmacro %}
+
+{% block contenido %}
+<div class="card">
+  <div class="encabezado">
+    <div>
+      <h2>{{ p.nombres }} {{ p.apellidos }}</h2>
+      <p class="ayuda">{{ p.tipo_documento }} {{ p.numero_documento }} · {{ p.fecha_nacimiento|edad }} años</p>
+    </div>
+    <div class="acciones">
+      {% if afiliacion %}
+        <span class="etiqueta {{ afiliacion.estado }}">Afiliado {{ afiliacion.estado }}</span>
+      {% endif %}
+      {% if propiedades %}
+        <span class="etiqueta neutra">Propietario de {{ propiedades|length }} predio(s)</span>
+      {% endif %}
+    </div>
+  </div>
+  <dl class="datos">
+    <div><dt>Fecha de nacimiento</dt><dd>{{ p.fecha_nacimiento|fecha }}</dd></div>
+    <div><dt>Teléfono</dt><dd>{{ p.telefono or '-' }}</dd></div>
+    <div><dt>Correo</dt><dd>{{ p.correo or '-' }}</dd></div>
+    <div><dt>Ocupación o profesión</dt><dd>{{ p.ocupacion or '-' }}</dd></div>
+  </dl>
+  {% if p.observaciones %}
+    <h3>Observaciones / novedades</h3>
+    <p style="white-space:pre-line;">{{ p.observaciones }}</p>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h2>Libro de afiliados</h2>
+  {% if afiliacion %}
+    <dl class="datos">
+      <div><dt>Estado</dt><dd><span class="etiqueta {{ afiliacion.estado }}">{{ afiliacion.estado }}</span></dd></div>
+      <div><dt>Fecha de afiliación</dt><dd>{{ afiliacion.fecha_afiliacion|fecha }}</dd></div>
+      <div><dt>Dirección de residencia</dt><dd>{{ afiliacion.direccion_residencia }}</dd></div>
+      <div><dt>Reside como</dt><dd>{{ afiliacion.tipo_residente|capitalize }}</dd></div>
+      <div><dt>Comisión de trabajo</dt><dd>{{ afiliacion.comision or 'Ninguna' }}</dd></div>
+      <div><dt>Inasistencias seguidas</dt><dd>{{ afiliacion.faltas_consecutivas }}</dd></div>
+    </dl>
+    {% if afiliacion.motivo_estado %}<p class="ayuda">Motivo del estado: {{ afiliacion.motivo_estado }}</p>{% endif %}
+    {{ cambio_estado(url_for('afiliacion_estado', persona_id=p.id), afiliacion.estado) }}
+  {% else %}
+    <p>No está en el libro de afiliados (no reside en el barrio).</p>
+    {% if editar %}
+    <details>
+      <summary>Registrar afiliación (pasó a vivir en el barrio)</summary>
+      <form method="post" action="{{ url_for('afiliacion_agregar', persona_id=p.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="rejilla">
+          <div>
+            <label for="fecha_afiliacion">Fecha de afiliación *</label>
+            <input id="fecha_afiliacion" name="fecha_afiliacion" type="date" max="{{ hoy }}" value="{{ nueva.fecha_afiliacion }}" required>
+          </div>
+          <div>
+            <label for="comision">Comisión de trabajo</label>
+            <select id="comision" name="comision">
+              <option value="">Ninguna</option>
+              {% for c in comisiones %}<option value="{{ c }}">{{ c }}</option>{% endfor %}
+            </select>
+          </div>
+        </div>
+        <label for="direccion_residencia">Dirección de residencia *</label>
+        <input id="direccion_residencia" name="direccion_residencia" maxlength="150" required>
+        <label>Reside como *</label>
+        <div class="radio-linea">
+          <label><input type="radio" name="tipo_residente" value="arrendatario" checked> Arrendatario</label>
+          <label><input type="radio" name="tipo_residente" value="propietario"> Propietario del predio donde vive</label>
+        </div>
+        <button type="submit">Afiliar</button>
+      </form>
+    </details>
+    {% endif %}
+  {% endif %}
+</div>
+
+<div class="card">
+  <h2>Libro de propietarios</h2>
+  {% for pr in propiedades %}
+    <div style="padding:12px 0;{% if not loop.last %}border-bottom:1px solid var(--borde);{% endif %}">
+      <dl class="datos">
+        <div><dt>Manzana / lote</dt><dd>Mz {{ pr.manzana }} · Lote {{ pr.lote }}</dd></div>
+        <div><dt>Matrícula inmobiliaria</dt><dd>{{ pr.matricula_inmobiliaria }}</dd></div>
+        <div><dt>Registrado</dt><dd>{{ pr.fecha_registro|fecha }}</dd></div>
+        <div><dt>Estado</dt><dd><span class="etiqueta {{ pr.estado }}">{{ pr.estado }}</span></dd></div>
+      </dl>
+      {% if pr.motivo_estado %}<p class="ayuda">Motivo del estado: {{ pr.motivo_estado }}</p>{% endif %}
+      {{ cambio_estado(url_for('propiedad_estado', persona_id=p.id, propiedad_id=pr.id), pr.estado) }}
+    </div>
+  {% else %}
+    <p>No tiene predios registrados en el libro de propietarios.</p>
+  {% endfor %}
+
+  {% if editar %}
+  <details>
+    <summary>Agregar predio</summary>
+    <form method="post" action="{{ url_for('predio_agregar', persona_id=p.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="rejilla">
+        <div><label for="manzana">Manzana *</label><input id="manzana" name="manzana" maxlength="10" required></div>
+        <div><label for="lote">Lote *</label><input id="lote" name="lote" maxlength="10" required></div>
+        <div><label for="matricula_inmobiliaria">Matrícula inmobiliaria *</label>
+          <input id="matricula_inmobiliaria" name="matricula_inmobiliaria" maxlength="30" placeholder="Ej. 50C-1234567" required></div>
+      </div>
+      <button type="submit">Agregar predio</button>
+    </form>
+  </details>
+  {% endif %}
+</div>
+{% endblock %}

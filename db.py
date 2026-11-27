@@ -1,5 +1,8 @@
+from contextlib import contextmanager
+
 import pymysql
 import pymysql.cursors
+
 import config
 
 
@@ -41,5 +44,27 @@ def execute(sql, params=None):
         with conn.cursor() as cur:
             cur.execute(sql, params or ())
             return cur.lastrowid
+    finally:
+        conn.close()
+
+
+@contextmanager
+def transaccion():
+    """Agrupa varias sentencias: se guardan todas o ninguna.
+
+    Uso:
+        with db.transaccion() as cur:
+            cur.execute(...)
+            cur.execute(...)
+    """
+    conn = get_connection()
+    try:
+        conn.begin()
+        with conn.cursor() as cur:
+            yield cur
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
     finally:
         conn.close()

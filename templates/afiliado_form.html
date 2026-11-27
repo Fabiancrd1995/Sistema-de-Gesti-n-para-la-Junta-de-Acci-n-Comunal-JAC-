@@ -1,0 +1,151 @@
+{% extends "base.html" %}
+{% block titulo %}Inscribir persona - JAC{% endblock %}
+{% block ancho %}estrecho{% endblock %}
+{% block contenido %}
+<div class="card">
+  <h2>Inscribir en los libros</h2>
+  <p class="ayuda">Se inscribe en el libro de afiliados quien reside en el barrio (como propietario o arrendatario)
+    y tiene {{ edad_minima }} años o más. En el libro de propietarios se inscribe quien es dueño de un predio,
+    aunque no viva aquí. Si no cumple ninguna de las dos condiciones, no se puede inscribir.</p>
+
+  <form method="post" novalidate>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+    <fieldset>
+      <legend>Datos personales</legend>
+      <div class="rejilla">
+        <div>
+          <label for="tipo_documento">Tipo de documento *</label>
+          <select id="tipo_documento" name="tipo_documento">
+            {% for t in tipos %}
+              <option value="{{ t }}" {% if datos.tipo_documento == t %}selected{% endif %}>{{ t }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label for="numero_documento">Número de documento *</label>
+          <input id="numero_documento" name="numero_documento" value="{{ datos.numero_documento }}"
+                 inputmode="numeric" pattern="[0-9]{5,12}" maxlength="12" title="Entre 5 y 12 dígitos" required>
+        </div>
+        <div>
+          <label for="nombres">Nombres *</label>
+          <input id="nombres" name="nombres" value="{{ datos.nombres }}" maxlength="100" required>
+        </div>
+        <div>
+          <label for="apellidos">Apellidos *</label>
+          <input id="apellidos" name="apellidos" value="{{ datos.apellidos }}" maxlength="100" required>
+        </div>
+        <div>
+          <label for="fecha_nacimiento">Fecha de nacimiento *</label>
+          <input id="fecha_nacimiento" name="fecha_nacimiento" type="date" max="{{ hoy }}"
+                 value="{{ datos.fecha_nacimiento }}" required>
+          <p class="ayuda">Edad: <strong id="edad">-</strong></p>
+        </div>
+        <div>
+          <label for="telefono">Teléfono</label>
+          <input id="telefono" name="telefono" value="{{ datos.telefono }}" inputmode="tel" maxlength="20">
+        </div>
+        <div>
+          <label for="correo">Correo electrónico</label>
+          <input id="correo" name="correo" type="email" value="{{ datos.correo }}" maxlength="120">
+        </div>
+        <div>
+          <label for="ocupacion">Ocupación o profesión</label>
+          <input id="ocupacion" name="ocupacion" value="{{ datos.ocupacion }}" maxlength="100">
+        </div>
+      </div>
+      <label for="observaciones">Observaciones / novedades</label>
+      <textarea id="observaciones" name="observaciones" maxlength="1000">{{ datos.observaciones }}</textarea>
+    </fieldset>
+
+    <fieldset>
+      <legend>Libro de afiliados</legend>
+      <label class="check">
+        <input type="checkbox" name="reside" value="1" id="reside" {% if reside %}checked{% endif %}>
+        <span>Reside en el barrio<small>Vive aquí como propietario o como arrendatario.</small></span>
+      </label>
+      <div id="seccion-afiliacion">
+        <div class="rejilla">
+          <div>
+            <label for="fecha_afiliacion">Fecha de afiliación *</label>
+            <input id="fecha_afiliacion" name="fecha_afiliacion" type="date" max="{{ hoy }}"
+                   value="{{ datos.fecha_afiliacion }}">
+          </div>
+          <div>
+            <label for="comision">Comisión de trabajo</label>
+            <select id="comision" name="comision">
+              <option value="">Ninguna</option>
+              {% for c in comisiones %}
+                <option value="{{ c }}" {% if datos.comision == c %}selected{% endif %}>{{ c }}</option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+        <label for="direccion_residencia">Dirección de residencia *</label>
+        <input id="direccion_residencia" name="direccion_residencia" value="{{ datos.direccion_residencia }}" maxlength="150"
+               placeholder="Ej. Calle 12 # 4-21">
+        <label>Reside como *</label>
+        <div class="radio-linea">
+          <label><input type="radio" name="tipo_residente" value="arrendatario"
+                 {% if datos.tipo_residente != 'propietario' %}checked{% endif %}> Arrendatario</label>
+          <label><input type="radio" name="tipo_residente" value="propietario"
+                 {% if datos.tipo_residente == 'propietario' %}checked{% endif %}> Propietario del predio donde vive</label>
+        </div>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Libro de propietarios</legend>
+      <label class="check">
+        <input type="checkbox" name="es_propietario" value="1" id="es_propietario" {% if es_propietario %}checked{% endif %}>
+        <span>Es propietario de un predio en el barrio<small>Viva o no en él. Puedes agregar más predios desde su ficha.</small></span>
+      </label>
+      <div id="seccion-predio">
+        <div class="rejilla">
+          <div>
+            <label for="manzana">Manzana *</label>
+            <input id="manzana" name="manzana" value="{{ datos.manzana }}" maxlength="10" placeholder="Ej. B">
+          </div>
+          <div>
+            <label for="lote">Lote *</label>
+            <input id="lote" name="lote" value="{{ datos.lote }}" maxlength="10" placeholder="Ej. 14">
+          </div>
+          <div>
+            <label for="matricula_inmobiliaria">Matrícula inmobiliaria *</label>
+            <input id="matricula_inmobiliaria" name="matricula_inmobiliaria" value="{{ datos.matricula_inmobiliaria }}"
+                   maxlength="30" placeholder="Ej. 50C-1234567">
+          </div>
+        </div>
+      </div>
+    </fieldset>
+
+    <div class="acciones">
+      <button type="submit">Guardar inscripción</button>
+      <a href="{{ url_for('dashboard') }}">Cancelar</a>
+    </div>
+  </form>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  // Muestra u oculta cada sección según la casilla, y calcula la edad en vivo
+  function enlazar(casilla, seccion) {
+    var c = document.getElementById(casilla), s = document.getElementById(seccion);
+    function actualizar() { s.classList.toggle('oculto', !c.checked); }
+    c.addEventListener('change', actualizar); actualizar();
+  }
+  enlazar('reside', 'seccion-afiliacion');
+  enlazar('es_propietario', 'seccion-predio');
+
+  var nac = document.getElementById('fecha_nacimiento'), edad = document.getElementById('edad');
+  function calcularEdad() {
+    if (!nac.value) { edad.textContent = '-'; return; }
+    var n = new Date(nac.value + 'T00:00'), h = new Date();
+    var e = h.getFullYear() - n.getFullYear();
+    if (h.getMonth() < n.getMonth() || (h.getMonth() === n.getMonth() && h.getDate() < n.getDate())) e--;
+    edad.textContent = e >= 0 ? e + ' años' : '-';
+  }
+  nac.addEventListener('input', calcularEdad); calcularEdad();
+</script>
+{% endblock %}
