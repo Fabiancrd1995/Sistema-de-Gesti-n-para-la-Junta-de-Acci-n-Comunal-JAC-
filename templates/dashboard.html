@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block titulo %}Panel - JAC{% endblock %}
+{% block contenido %}
+<div class="card">
+  <h2>Bienvenido, {{ session.nombre }}</h2>
+  <p>Tu rol es <strong>{{ session.rol }}</strong>.</p>
+</div>
+{% endblock %}
