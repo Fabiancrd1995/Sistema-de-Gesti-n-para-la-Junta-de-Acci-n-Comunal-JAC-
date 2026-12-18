@@ -36,6 +36,9 @@
           {% if session.rol in ['administrador', 'secretario'] %}
             <a href="{{ url_for('afiliado_nuevo') }}">Inscribir</a>
           {% endif %}
+          {% if session.rol == 'administrador' %}
+            <a href="{{ url_for('usuarios') }}">Usuarios</a>
+          {% endif %}
           <span class="usuario">{{ session.nombre }} · {{ session.rol }}</span>
           <a href="{{ url_for('logout') }}">Salir</a>
         {% else %}

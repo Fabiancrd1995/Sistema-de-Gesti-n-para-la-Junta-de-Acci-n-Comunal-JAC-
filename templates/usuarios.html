@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block titulo %}Usuarios - JAC{% endblock %}
+{% block contenido %}
+<div class="card">
+  <h2>Crear usuario</h2>
+  <p class="ayuda">El <strong>secretario</strong> inscribe personas y registra reuniones; el rol <strong>consulta</strong> solo puede ver la información. Entrégale la contraseña inicial a la persona por un medio privado.</p>
+  <form method="post" autocomplete="off">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="rejilla">
+      <div><label for="nombre">Nombre completo *</label><input id="nombre" name="nombre" value="{{ datos.nombre }}" maxlength="100" required></div>
+      <div><label for="correo">Correo *</label><input id="correo" name="correo" type="email" value="{{ datos.correo }}" maxlength="120" required></div>
+      <div>
+        <label for="rol">Rol *</label>
+        <select id="rol" name="rol">
+          {% for r in roles %}<option value="{{ r }}" {% if datos.rol == r %}selected{% endif %}>{{ r|capitalize }}</option>{% endfor %}
+        </select>
+      </div>
+    </div>
+    <div class="rejilla">
+      <div><label for="password">Contraseña inicial * <small>(mínimo 8 caracteres)</small></label><input id="password" name="password" type="password" minlength="8" autocomplete="new-password" required></div>
+      <div><label for="password2">Repite la contraseña *</label><input id="password2" name="password2" type="password" minlength="8" autocomplete="new-password" required></div>
+    </div>
+    <button type="submit">Crear usuario</button>
+  </form>
+</div>
+
+<div class="card">
+  <h2>Usuarios del sistema</h2>
+  <div class="tabla-scroll">
+    <table>
+      <thead><tr><th>Nombre</th><th>Correo</th><th>Rol</th><th>Estado</th><th>Creado</th><th></th></tr></thead>
+      <tbody>
+        {% for u in usuarios %}
+        <tr>
+          <td>{{ u.nombre }}{% if u.id == session.usuario_id %} <span class="etiqueta neutra">tú</span>{% endif %}</td>
+          <td>{{ u.correo }}</td>
+          <td>{{ u.rol|capitalize }}</td>
+          <td>{% if u.activo %}<span class="etiqueta habilitado">Activo</span>{% else %}<span class="etiqueta deshabilitado">Inactivo</span>{% endif %}</td>
+          <td>{{ u.creado_en|fecha }}</td>
+          <td>
+            {% if u.id != session.usuario_id %}
+            <form method="post" action="{{ url_for('usuario_estado', usuario_id=u.id) }}"
+                  onsubmit="return confirm('{{ '¿Desactivar' if u.activo else '¿Reactivar' }} a {{ u.correo }}?');">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              {% if u.activo %}
+                <button type="submit" class="peligro chico">Desactivar</button>
+              {% else %}
+                <button type="submit" class="secundario chico">Reactivar</button>
+              {% endif %}
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

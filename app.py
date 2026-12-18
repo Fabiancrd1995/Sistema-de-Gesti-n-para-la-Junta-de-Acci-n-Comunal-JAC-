@@ -8,7 +8,7 @@ from flask import Flask, abort, flash, redirect, render_template, request, sessi
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
 from werkzeug.middleware.proxy_fix import ProxyFix
-from werkzeug.security import check_password_hash
+from werkzeug.security import check_password_hash, generate_password_hash
 
 import config
 import db
@@ -114,6 +114,14 @@ def login_required(f):
         if "usuario_id" not in session:
             flash("Debes iniciar sesión para continuar.", "error")
             return redirect(url_for("login"))
+        # HU-09: si el administrador desactivó al usuario, se cierra su sesión de inmediato
+        usuario = db.query_one("SELECT rol, activo FROM usuarios WHERE id = %s",
+                               (session["usuario_id"],))
+        if not usuario or not usuario["activo"]:
+            session.clear()
+            flash("Tu usuario fue desactivado. Comunícate con el administrador.", "error")
+            return redirect(url_for("login"))
+        session["rol"] = usuario["rol"]
         return f(*args, **kwargs)
     return wrapper
 
@@ -792,6 +800,81 @@ def reunion_asistencia(reunion_id):
         return redirect(url_for("reunion_asistencia", reunion_id=reunion_id))
 
     return render_template("asistencia.html", reunion=reunion, convocados=convocados, maximo=maximo)
+
+
+# ---------- HU-09: gestión de usuarios del sistema ----------
+# Solo el administrador crea, desactiva y reactiva usuarios. No puede
+# desactivarse a sí mismo, para que el sistema nunca quede sin administrador.
+ROLES = ["administrador", "secretario", "consulta"]
+PASSWORD_MIN = 8
+solo_admin = roles_required("administrador")
+
+
+def validar_usuario(d):
+    errores = []
+    if not d["nombre"] or len(d["nombre"]) > 100:
+        errores.append("El nombre es obligatorio (máximo 100 caracteres).")
+    if not CORREO_RE.match(d["correo"]) or len(d["correo"]) > 120:
+        errores.append("Escribe un correo válido.")
+    elif db.query_one("SELECT id FROM usuarios WHERE correo = %s", (d["correo"],)):
+        errores.append("Ya existe un usuario con ese correo.")
+    if d["rol"] not in ROLES:
+        errores.append("Rol no válido.")
+    if len(d["password"]) < PASSWORD_MIN:
+        errores.append(f"La contraseña debe tener al menos {PASSWORD_MIN} caracteres.")
+    elif d["password"] != d["password2"]:
+        errores.append("Las contraseñas no coinciden.")
+    return errores
+
+
+@app.route("/usuarios", methods=["GET", "POST"])
+@solo_admin
+def usuarios():
+    datos = {"nombre": "", "correo": "", "rol": "secretario"}
+    if request.method == "POST":
+        datos = {
+            "nombre": request.form.get("nombre", "").strip(),
+            "correo": request.form.get("correo", "").strip().lower(),
+            "rol": request.form.get("rol", ""),
+            "password": request.form.get("password", ""),
+            "password2": request.form.get("password2", ""),
+        }
+        errores = validar_usuario(datos)
+        if not errores:
+            try:
+                db.execute(
+                    "INSERT INTO usuarios (nombre, correo, password_hash, rol) VALUES (%s, %s, %s, %s)",
+                    (datos["nombre"], datos["correo"], generate_password_hash(datos["password"]),
+                     datos["rol"]),
+                )
+            except pymysql.err.IntegrityError:
+                errores.append("Ya existe un usuario con ese correo.")
+            else:
+                flash(f"Usuario {datos['correo']} creado con rol {datos['rol']}.", "ok")
+                return redirect(url_for("usuarios"))
+        for e in errores:
+            flash(e, "error")
+        datos.pop("password", None)
+        datos.pop("password2", None)
+
+    lista = db.query_all("SELECT id, nombre, correo, rol, activo, creado_en FROM usuarios "
+                         "ORDER BY activo DESC, nombre")
+    return render_template("usuarios.html", usuarios=lista, datos=datos, roles=ROLES)
+
+
+@app.route("/usuarios/<int:usuario_id>/estado", methods=["POST"])
+@solo_admin
+def usuario_estado(usuario_id):
+    usuario = db.query_one("SELECT id, correo, activo FROM usuarios WHERE id = %s", (usuario_id,))
+    if not usuario:
+        abort(404)
+    if usuario_id == session["usuario_id"]:
+        flash("No puedes desactivar tu propio usuario.", "error")
+        return redirect(url_for("usuarios"))
+    nuevo = 0 if usuario["activo"] else 1
+    db.execute("UPDATE usuarios SET activo = %s WHERE id = %s", (nuevo, usuario_id))
+    flash(f"Usuario {usuario['correo']} {'reactivado' if nuevo else 'desactivado'}.", "ok")
+    return redirect(url_for("usuarios"))
 
 
 @app.errorhandler(404)

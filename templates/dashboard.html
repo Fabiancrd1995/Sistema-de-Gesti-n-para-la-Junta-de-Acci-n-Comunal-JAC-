@@ -20,5 +20,10 @@
     <strong>Inscribir persona</strong><span>Libro de afiliados y libro de propietarios</span>
   </a>
   {% endif %}
+  {% if session.rol == 'administrador' %}
+  <a class="tarjeta" href="{{ url_for('usuarios') }}">
+    <strong>Usuarios</strong><span>Crear, desactivar y reactivar usuarios del sistema</span>
+  </a>
+  {% endif %}
 </div>
 {% endblock %}
