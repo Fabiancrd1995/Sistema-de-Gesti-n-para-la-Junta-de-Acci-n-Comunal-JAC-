@@ -490,6 +490,76 @@ def afiliado_detalle(persona_id):
                            nueva=nueva_afiliacion, hoy=date.today().isoformat())
 
 
+# ---------- HU-10: editar datos personales y de afiliación ----------
+@app.route("/afiliados/<int:persona_id>/editar", methods=["GET", "POST"])
+@puede_editar
+def afiliado_editar(persona_id):
+    persona = obtener_persona(persona_id)
+    afiliacion = db.query_one("SELECT * FROM afiliados WHERE persona_id = %s", (persona_id,))
+    campos = CAMPOS_PERSONA + (CAMPOS_AFILIACION if afiliacion else [])
+
+    if request.method == "GET":
+        datos = {}
+        for c in campos:
+            valor = (afiliacion if c in CAMPOS_AFILIACION else persona)[c]
+            datos[c] = valor.isoformat() if isinstance(valor, date) else (valor or "")
+        return render_template("afiliado_editar.html", p=persona, datos=datos, afiliacion=afiliacion,
+                               tipos=TIPOS_DOC, comisiones=COMISIONES, hoy=date.today().isoformat())
+
+    datos = leer_formulario(campos)
+    errores = []
+    nacimiento = validar_persona(datos, errores)
+    if db.query_one("SELECT id FROM personas WHERE numero_documento = %s AND id <> %s",
+                    (datos["numero_documento"], persona_id)):
+        errores.append("Ya existe otra persona con ese número de documento.")
+    if afiliacion:
+        fecha_af = validar_afiliacion(datos, nacimiento, errores)
+        if datos["tipo_residente"] == "propietario" and not db.query_one(
+                "SELECT id FROM propietarios WHERE persona_id = %s AND estado = 'habilitado'",
+                (persona_id,)):
+            errores.append("Para residir como propietario debe tener un predio habilitado a su nombre.")
+        # La fecha de afiliación no puede quedar después de reuniones en las que ya se le contó
+        primera = db.query_one(
+            """SELECT MIN(r.fecha) AS fecha FROM asistencias s
+               JOIN reuniones r ON r.id = s.reunion_id WHERE s.afiliado_id = %s""",
+            (afiliacion["id"],))
+        if fecha_af and primera["fecha"] and fecha_af > primera["fecha"]:
+            errores.append("La fecha de afiliación no puede ser posterior a la primera reunión en "
+                           f"la que se le tomó asistencia ({primera['fecha']:%d/%m/%Y}).")
+
+    if not errores:
+        try:
+            with db.transaccion() as cur:
+                cur.execute(
+                    """UPDATE personas SET tipo_documento = %s, numero_documento = %s, nombres = %s,
+                              apellidos = %s, fecha_nacimiento = %s, telefono = %s, correo = %s,
+                              ocupacion = %s, observaciones = %s
+                       WHERE id = %s""",
+                    (datos["tipo_documento"], datos["numero_documento"], datos["nombres"],
+                     datos["apellidos"], datos["fecha_nacimiento"], datos["telefono"] or None,
+                     datos["correo"] or None, datos["ocupacion"] or None,
+                     datos["observaciones"] or None, persona_id),
+                )
+                if afiliacion:
+                    cur.execute(
+                        """UPDATE afiliados SET fecha_afiliacion = %s, direccion_residencia = %s,
+                                  tipo_residente = %s, comision = %s
+                           WHERE persona_id = %s""",
+                        (datos["fecha_afiliacion"], datos["direccion_residencia"],
+                         datos["tipo_residente"], datos["comision"] or None, persona_id),
+                    )
+        except pymysql.err.IntegrityError:
+            errores.append("Ya existe otra persona con ese número de documento.")
+        else:
+            flash("Datos actualizados.", "ok")
+            return redirect(url_for("afiliado_detalle", persona_id=persona_id))
+
+    for e in errores:
+        flash(e, "error")
+    return render_template("afiliado_editar.html", p=persona, datos=datos, afiliacion=afiliacion,
+                           tipos=TIPOS_DOC, comisiones=COMISIONES, hoy=date.today().isoformat())
+
+
 @app.route("/afiliados/<int:persona_id>/afiliacion", methods=["POST"])
 @puede_editar
 def afiliacion_agregar(persona_id):

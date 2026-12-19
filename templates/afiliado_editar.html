@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block titulo %}Editar {{ p.nombres }} {{ p.apellidos }} - JAC{% endblock %}
+{% block ancho %}estrecho{% endblock %}
+{% block contenido %}
+<div class="card">
+  <h2>Editar datos de {{ p.nombres }} {{ p.apellidos }}</h2>
+  <p class="ayuda">Corrige los datos personales{% if afiliacion %} y de afiliación{% endif %}. El estado (habilitado o deshabilitado)
+    y los predios se cambian desde la ficha de la persona.</p>
+
+  <form method="post" novalidate>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+    <fieldset>
+      <legend>Datos personales</legend>
+      <div class="rejilla">
+        <div>
+          <label for="tipo_documento">Tipo de documento *</label>
+          <select id="tipo_documento" name="tipo_documento">
+            {% for t in tipos %}
+              <option value="{{ t }}" {% if datos.tipo_documento == t %}selected{% endif %}>{{ t }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label for="numero_documento">Número de documento *</label>
+          <input id="numero_documento" name="numero_documento" value="{{ datos.numero_documento }}"
+                 inputmode="numeric" pattern="[0-9]{5,12}" maxlength="12" title="Entre 5 y 12 dígitos" required>
+        </div>
+        <div>
+          <label for="nombres">Nombres *</label>
+          <input id="nombres" name="nombres" value="{{ datos.nombres }}" maxlength="100" required>
+        </div>
+        <div>
+          <label for="apellidos">Apellidos *</label>
+          <input id="apellidos" name="apellidos" value="{{ datos.apellidos }}" maxlength="100" required>
+        </div>
+        <div>
+          <label for="fecha_nacimiento">Fecha de nacimiento *</label>
+          <input id="fecha_nacimiento" name="fecha_nacimiento" type="date" max="{{ hoy }}"
+                 value="{{ datos.fecha_nacimiento }}" required>
+        </div>
+        <div>
+          <label for="telefono">Teléfono</label>
+          <input id="telefono" name="telefono" value="{{ datos.telefono }}" inputmode="tel" maxlength="20">
+        </div>
+        <div>
+          <label for="correo">Correo electrónico</label>
+          <input id="correo" name="correo" type="email" value="{{ datos.correo }}" maxlength="120">
+        </div>
+        <div>
+          <label for="ocupacion">Ocupación o profesión</label>
+          <input id="ocupacion" name="ocupacion" value="{{ datos.ocupacion }}" maxlength="100">
+        </div>
+      </div>
+      <label for="observaciones">Observaciones / novedades</label>
+      <textarea id="observaciones" name="observaciones" maxlength="1000">{{ datos.observaciones }}</textarea>
+    </fieldset>
+
+    {% if afiliacion %}
+    <fieldset>
+      <legend>Libro de afiliados</legend>
+      <div class="rejilla">
+        <div>
+          <label for="fecha_afiliacion">Fecha de afiliación *</label>
+          <input id="fecha_afiliacion" name="fecha_afiliacion" type="date" max="{{ hoy }}"
+                 value="{{ datos.fecha_afiliacion }}" required>
+        </div>
+        <div>
+          <label for="comision">Comisión de trabajo</label>
+          <select id="comision" name="comision">
+            <option value="">Ninguna</option>
+            {% for c in comisiones %}
+              <option value="{{ c }}" {% if datos.comision == c %}selected{% endif %}>{{ c }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+      <label for="direccion_residencia">Dirección de residencia *</label>
+      <input id="direccion_residencia" name="direccion_residencia" value="{{ datos.direccion_residencia }}"
+             maxlength="150" required>
+      <label>Reside como *</label>
+      <div class="radio-linea">
+        <label><input type="radio" name="tipo_residente" value="arrendatario"
+               {% if datos.tipo_residente != 'propietario' %}checked{% endif %}> Arrendatario</label>
+        <label><input type="radio" name="tipo_residente" value="propietario"
+               {% if datos.tipo_residente == 'propietario' %}checked{% endif %}> Propietario del predio donde vive</label>
+      </div>
+    </fieldset>
+    {% endif %}
+
+    <div class="acciones">
+      <button type="submit">Guardar cambios</button>
+      <a href="{{ url_for('afiliado_detalle', persona_id=p.id) }}">Cancelar</a>
+    </div>
+  </form>
+</div>
+{% endblock %}
