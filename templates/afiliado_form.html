@@ -119,6 +119,15 @@
       </div>
     </fieldset>
 
+    <fieldset>
+      <legend>Autorización de datos personales *</legend>
+      <label class="check">
+        <input type="checkbox" name="autoriza_datos" value="1" {% if autoriza %}checked{% endif %}>
+        <span>La persona leyó la <a href="{{ url_for('politica_datos') }}" target="_blank" rel="noopener">política de tratamiento de datos</a>
+          y autorizó el uso de sus datos<small>Debe firmar el formato físico de autorización (Ley 1581 de 2012). Sin esta autorización no se puede inscribir.</small></span>
+      </label>
+    </fieldset>
+
     <div class="acciones">
       <button type="submit">Guardar inscripción</button>
       <a href="{{ url_for('afiliados') }}">Cancelar</a>

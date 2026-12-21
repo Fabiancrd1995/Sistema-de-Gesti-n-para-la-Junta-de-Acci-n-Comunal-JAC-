@@ -204,3 +204,11 @@ footer { text-align: center; color: var(--suave); font-size: 13px; padding: 24px
 
 .chips { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
 .chips li { background: var(--verde-claro); color: var(--verde-osc); padding: 6px 12px; border-radius: 999px; font-weight: 600; font-size: 14px; }
+
+/* HU-11: autorización de datos y política */
+.bloque-autorizacion { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; }
+.bloque-autorizacion .ayuda { margin: 0; }
+form.en-linea { display: inline; margin: 0; }
+footer a { color: inherit; }
+.politica h3 { margin-top: 22px; }
+.politica ul { padding-left: 22px; }

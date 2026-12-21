@@ -55,7 +55,7 @@
     {% endwith %}
     {% block contenido %}{% endblock %}
   </main>
-  <footer>Junta de Acción Comunal · Barrio {{ nombre_barrio }}</footer>
+  <footer>Junta de Acción Comunal · Barrio {{ nombre_barrio }} · <a href="{{ url_for('politica_datos') }}">Política de tratamiento de datos</a></footer>
   {% block scripts %}{% endblock %}
 </body>
 </html>

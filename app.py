@@ -195,6 +195,12 @@ def consulta_certificados():
                            comisiones=COMISIONES, consulta=consulta)
 
 
+# ---------- HU-11: política de tratamiento de datos (Ley 1581 de 2012) ----------
+@app.route("/politica-datos")
+def politica_datos():
+    return render_template("politica_datos.html")
+
+
 # ---------- Rutas ----------
 
 
@@ -403,15 +409,19 @@ def afiliado_nuevo():
     datos = {c: "" for c in campos}
     datos.update(tipo_documento="CC", tipo_residente="arrendatario",
                  fecha_afiliacion=date.today().isoformat())
-    reside, es_propietario = True, False
+    reside, es_propietario, autoriza = True, False, False
 
     if request.method == "POST":
         datos = leer_formulario(campos)
         reside = request.form.get("reside") == "1"
         es_propietario = request.form.get("es_propietario") == "1"
+        autoriza = request.form.get("autoriza_datos") == "1"
 
         errores = []
         nacimiento = validar_persona(datos, errores)
+        if not autoriza:
+            errores.append("Sin la autorización de tratamiento de datos (Ley 1581) no se puede "
+                           "inscribir a la persona.")
         if not reside and not es_propietario:
             errores.append("Solo se puede inscribir a quien reside en el barrio o es propietario "
                            "de un predio en él.")
@@ -434,12 +444,13 @@ def afiliado_nuevo():
                 with db.transaccion() as cur:
                     cur.execute(
                         """INSERT INTO personas (tipo_documento, numero_documento, nombres, apellidos,
-                               fecha_nacimiento, telefono, correo, ocupacion, observaciones)
-                           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                               fecha_nacimiento, telefono, correo, ocupacion, observaciones,
+                               autoriza_datos, fecha_autorizacion, autorizacion_registrada_por)
+                           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, 1, NOW(), %s)""",
                         (datos["tipo_documento"], datos["numero_documento"], datos["nombres"],
                          datos["apellidos"], datos["fecha_nacimiento"], datos["telefono"] or None,
                          datos["correo"] or None, datos["ocupacion"] or None,
-                         datos["observaciones"] or None),
+                         datos["observaciones"] or None, session["usuario_id"]),
                     )
                     persona_id = cur.lastrowid
                     if reside:
@@ -459,7 +470,7 @@ def afiliado_nuevo():
             flash(e, "error")
 
     return render_template("afiliado_form.html", datos=datos, reside=reside,
-                           es_propietario=es_propietario, tipos=TIPOS_DOC, comisiones=COMISIONES,
+                           es_propietario=es_propietario, autoriza=autoriza, tipos=TIPOS_DOC, comisiones=COMISIONES,
                            edad_minima=EDAD_MINIMA_AFILIADO, hoy=date.today().isoformat())
 
 
@@ -482,12 +493,17 @@ def afiliado_detalle(persona_id):
            WHERE pr.persona_id = %s ORDER BY p.manzana, p.lote""",
         (persona_id,),
     )
+    autorizo = None
+    if persona["autorizacion_registrada_por"]:
+        usuario = db.query_one("SELECT nombre FROM usuarios WHERE id = %s",
+                               (persona["autorizacion_registrada_por"],))
+        autorizo = usuario["nombre"] if usuario else None
     nueva_afiliacion = {"fecha_afiliacion": date.today().isoformat(), "direccion_residencia": "",
                         "tipo_residente": "arrendatario", "comision": ""}
     return render_template("afiliado_detalle.html", p=persona, afiliacion=afiliacion,
                            propiedades=propiedades, comisiones=COMISIONES,
                            maximo_faltas=config.INASISTENCIAS_MAX,
-                           nueva=nueva_afiliacion, hoy=date.today().isoformat())
+                           nueva=nueva_afiliacion, autorizo=autorizo, hoy=date.today().isoformat())
 
 
 # ---------- HU-10: editar datos personales y de afiliación ----------
@@ -558,6 +574,21 @@ def afiliado_editar(persona_id):
         flash(e, "error")
     return render_template("afiliado_editar.html", p=persona, datos=datos, afiliacion=afiliacion,
                            tipos=TIPOS_DOC, comisiones=COMISIONES, hoy=date.today().isoformat())
+
+
+@app.route("/afiliados/<int:persona_id>/autorizacion", methods=["POST"])
+@puede_editar
+def autorizacion_registrar(persona_id):
+    """HU-11: registra la autorización de datos de alguien inscrito antes de esta HU."""
+    obtener_persona(persona_id)
+    db.execute(
+        """UPDATE personas SET autoriza_datos = 1, fecha_autorizacion = NOW(),
+                  autorizacion_registrada_por = %s
+           WHERE id = %s AND autoriza_datos = 0""",
+        (session["usuario_id"], persona_id),
+    )
+    flash("Autorización de datos registrada.", "ok")
+    return redirect(url_for("afiliado_detalle", persona_id=persona_id))
 
 
 @app.route("/afiliados/<int:persona_id>/afiliacion", methods=["POST"])
@@ -667,6 +698,7 @@ FILTROS_LISTADO = {
     "habilitados": ("Afiliados habilitados", "a.estado = 'habilitado'"),
     "deshabilitados": ("Afiliados deshabilitados", "a.estado = 'deshabilitado'"),
     "propietarios": ("Propietarios", "EXISTS (SELECT 1 FROM propietarios x WHERE x.persona_id = p.id)"),
+    "sin_autorizacion": ("Sin autorización de datos", "p.autoriza_datos = 0"),
 }
 
 

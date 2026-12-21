@@ -45,6 +45,22 @@
     <div><dt>Correo</dt><dd>{{ p.correo or '-' }}</dd></div>
     <div><dt>Ocupación o profesión</dt><dd>{{ p.ocupacion or '-' }}</dd></div>
   </dl>
+  <div class="bloque-autorizacion">
+    <strong>Autorización de datos (Ley 1581):</strong>
+    {% if p.autoriza_datos %}
+      <span class="etiqueta habilitado">Sí</span>
+      <span class="ayuda">el {{ p.fecha_autorizacion|fecha }}{% if autorizo %}, registrada por {{ autorizo }}{% endif %}</span>
+    {% else %}
+      <span class="etiqueta deshabilitado">Pendiente</span>
+      {% if editar %}
+      <form method="post" action="{{ url_for('autorizacion_registrar', persona_id=p.id) }}" class="en-linea"
+            onsubmit="return confirm('¿La persona firmó el formato de autorización de datos?');">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="chico">Registrar autorización</button>
+      </form>
+      {% endif %}
+    {% endif %}
+  </div>
   {% if p.observaciones %}
     <h3>Observaciones / novedades</h3>
     <p style="white-space:pre-line;">{{ p.observaciones }}</p>

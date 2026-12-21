@@ -25,8 +25,13 @@ CREATE TABLE IF NOT EXISTS personas (
     correo VARCHAR(120),
     ocupacion VARCHAR(100),
     observaciones TEXT,                             -- observaciones / novedades
+    -- HU-11: autorización de tratamiento de datos (Ley 1581 de 2012)
+    autoriza_datos TINYINT(1) NOT NULL DEFAULT 0,
+    fecha_autorizacion DATETIME NULL,
+    autorizacion_registrada_por INT NULL,
     creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    INDEX idx_nombre (apellidos, nombres)
+    INDEX idx_nombre (apellidos, nombres),
+    CONSTRAINT fk_personas_autorizacion FOREIGN KEY (autorizacion_registrada_por) REFERENCES usuarios(id)
 );
 
 -- HU-02: libro de afiliados (solo residentes del barrio, mayores de 14 años)

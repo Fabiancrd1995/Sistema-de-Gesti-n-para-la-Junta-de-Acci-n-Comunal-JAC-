@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block titulo %}Política de tratamiento de datos - JAC{% endblock %}
+{% block ancho %}estrecho{% endblock %}
+{% block contenido %}
+<div class="card politica">
+  {# Texto base: la junta debe revisarlo y aprobarlo antes de usar el sistema con personas reales. #}
+  <div class="msg error" role="note">Texto pendiente de aprobación por la junta directiva.</div>
+
+  <h2>Política de tratamiento de datos personales</h2>
+  <p class="ayuda">Junta de Acción Comunal del Barrio {{ nombre_barrio }} · Ley 1581 de 2012 y Decreto 1377 de 2013</p>
+
+  <h3>1. Responsable del tratamiento</h3>
+  <p>La Junta de Acción Comunal del Barrio {{ nombre_barrio }} (en adelante, la junta), con sede en el salón comunal
+    del barrio, es la responsable de los datos personales que se recogen en este sistema.</p>
+
+  <h3>2. Datos que se recogen</h3>
+  <p>Tipo y número de documento, nombres y apellidos, fecha de nacimiento, teléfono, correo electrónico, ocupación,
+    dirección de residencia, datos de los predios (manzana, lote y matrícula inmobiliaria), comisión de trabajo y
+    asistencia a las reuniones.</p>
+
+  <h3>3. Finalidades</h3>
+  <ul>
+    <li>Llevar el libro de afiliados y el libro de propietarios de la junta.</li>
+    <li>Verificar los requisitos para afiliarse (residir en el barrio y tener 14 años o más).</li>
+    <li>Convocar a reuniones y asambleas, y registrar la asistencia.</li>
+    <li>Expedir certificados de afiliación y de propiedad.</li>
+    <li>Cumplir las obligaciones legales de la junta ante las entidades de control comunal.</li>
+  </ul>
+  <p>Los datos no se venden ni se entregan a terceros, salvo por orden de una autoridad competente.</p>
+
+  <h3>4. Derechos del titular</h3>
+  <p>Como titular de los datos, usted puede:</p>
+  <ul>
+    <li>Conocer, actualizar y rectificar sus datos.</li>
+    <li>Pedir prueba de la autorización que otorgó.</li>
+    <li>Saber para qué se han usado sus datos.</li>
+    <li>Revocar la autorización o pedir que se eliminen sus datos, cuando no exista un deber legal de conservarlos.</li>
+    <li>Presentar quejas ante la Superintendencia de Industria y Comercio.</li>
+  </ul>
+
+  <h3>5. Cómo ejercer sus derechos</h3>
+  <p>Acérquese al salón comunal en el horario de atención a la comunidad o presente su solicitud por escrito a la
+    secretaría de la junta. Las consultas se responden en máximo 10 días hábiles y los reclamos en máximo 15 días
+    hábiles.</p>
+
+  <h3>6. Seguridad</h3>
+  <p>Solo los dignatarios autorizados acceden al sistema con usuario y contraseña. La consulta pública de la página
+    principal muestra únicamente el nombre parcial y el estado de la inscripción.</p>
+
+  <h3>7. Vigencia</h3>
+  <p>Esta política rige desde su aprobación por la junta directiva. Los datos se conservan mientras la persona esté
+    inscrita en los libros y durante el tiempo que exija la ley.</p>
+</div>
+{% endblock %}

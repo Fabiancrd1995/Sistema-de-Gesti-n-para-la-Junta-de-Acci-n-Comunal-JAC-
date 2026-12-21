@@ -121,6 +121,7 @@
       <input id="documento" name="documento" inputmode="numeric" maxlength="12" autocomplete="off"
              value="{{ consulta.documento if consulta else '' }}" required>
       <button type="submit">Consultar</button>
+      <p class="ayuda">Tus datos se usan según nuestra <a href="{{ url_for('politica_datos') }}">política de tratamiento de datos</a>.</p>
     </form>
 
     {% if consulta %}
